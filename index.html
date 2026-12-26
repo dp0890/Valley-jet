@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Valley jet fighter</title>
+<meta name="claude:search" content="A 3D jet fighter arcade game played in a phone or desktop browser. The player tilts the phone to climb, dive and turn through a winding mountain valley, fires lasers and homing missiles, and drops flares that fool incoming missiles. Numbered rounds add more enemy jets, with a Dreadnought boss every fifth round and a shop for sci-fi upgrades between rounds. Three jets to unlock. Also called a flight shooter, canyon runner or gyroscope game.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Valley Jet">
+<link rel="stylesheet" href="fonts.css">
+<style>
+:root{color-scheme:dark;--plum:#2a1630;--cream:#fff3e4;--red:#ff4b2b;--teal:#5fe3d6;
+ --l:max(14px,env(safe-area-inset-left,0px));--r:max(14px,env(safe-area-inset-right,0px));--t:max(10px,env(safe-area-inset-top,0px));--b:max(12px,env(safe-area-inset-bottom,0px))}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;background:#d99a83;position:fixed;inset:0;width:100%}
+body{color:var(--cream);font:500 16px/1.35 'Saira Semi Condensed','Avenir Next Condensed',sans-serif;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#hud{pointer-events:none}
+button,input,select{font:inherit;color:inherit}
+button{border:0;cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+.play{position:absolute;inset:0;pointer-events:none;text-shadow:0 1px 3px #2a1630,0 0 10px #2a163088}
+.play>*{position:absolute}
+#topl{left:var(--l);top:var(--t)}
+#score{font:400 30px/1 'Saira Stencil One','Saira Semi Condensed',sans-serif;font-variant-numeric:tabular-nums}
+#chain{font-weight:700;color:var(--teal);min-height:22px}
+#hullbox{width:150px;height:10px;background:#2a1630b0;border-radius:5px;margin:7px 0 3px;overflow:hidden}
+#hull{height:100%;width:100%;background:var(--cream);border-radius:5px;transition:width .2s}
+#hull.low{background:var(--red)}
+#shbox{width:150px;height:6px;background:#2a1630b0;border-radius:3px;margin:3px 0;overflow:hidden}
+#sh{height:100%;background:var(--teal);border-radius:3px}
+#rbox{right:calc(var(--r) + 56px);top:calc(var(--t) + 3px);text-align:right;font-weight:700;line-height:1.2}
+#rnd{font-size:18px}
+#pause{right:var(--r);top:var(--t);width:46px;height:46px;border-radius:50%;background:#2a1630a0;pointer-events:auto;display:grid;place-items:center}
+#msg{left:50%;top:25%;transform:translateX(-50%);text-align:center;font-size:20px;font-weight:700;width:min(90%,520px)}
+#msg b{display:block;font:400 34px/1.05 'Saira Stencil One','Saira Semi Condensed',sans-serif}
+#warn{left:50%;top:var(--t);transform:translateX(-50%);background:var(--red);color:#2b0a05;text-shadow:none;font-weight:700;padding:5px 16px;border-radius:4px;font-size:18px;white-space:nowrap}
+#tele{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+@media (orientation:portrait){#warn{top:calc(var(--t) + 96px)}}
+.act{pointer-events:auto;touch-action:none;border-radius:50%;display:grid;place-content:center;justify-items:center;font-weight:700;text-shadow:none;bottom:calc(var(--b) + 10px);transition:transform .08s}
+.act.on{transform:scale(.92)}
+#fire{right:calc(var(--r) + 8px);width:112px;height:112px;background:var(--red);color:#2b0a05;box-shadow:inset 0 0 0 5px #ffffff50,0 5px 0 #8f1f0c}
+#flare{left:calc(var(--l) + 8px);width:104px;height:104px;background:var(--cream);color:#3a1c33;box-shadow:inset 0 0 0 5px #2a163022,0 5px 0 #a87b6d}
+#missile{right:calc(var(--r) + 134px);width:88px;height:88px;background:#5fe3d6;color:#10333a;box-shadow:inset 0 0 0 4px #ffffff50,0 5px 0 #2a8d85;font-size:15px}
+#missile.out{opacity:.5}
+#flare.now{animation:now .28s infinite alternate}
+#flare.out{opacity:.5}
+@keyframes now{to{background:var(--teal);transform:scale(1.1)}}
+.pips{display:flex;gap:4px;margin-top:4px}
+.pips i{width:9px;height:9px;border-radius:50%;box-shadow:inset 0 0 0 2px #3a1c33}
+.pips i.f{background:#3a1c33}
+.drag #flare{left:auto;right:calc(var(--r) + 18px);width:92px;height:92px;bottom:calc(var(--b) + 134px)}
+#flare .pips{gap:3px}#flare .pips i{width:8px;height:8px}
+@media (orientation:portrait){#missile{right:calc(var(--r) + 20px);bottom:calc(var(--b) + 142px)}.drag #flare{right:calc(var(--r) + 134px);bottom:calc(var(--b) + 10px)}}
+@media (orientation:landscape) and (max-height:330px){#fire{width:96px;height:96px}#missile{right:calc(var(--r) + 118px)}.drag #flare{width:84px;height:84px;bottom:calc(var(--b) + 116px)}}
+#hit{inset:0;background:radial-gradient(closest-side,transparent 55%,#ff2b0b);opacity:0}
+
+.menu{isolation:isolate;position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;gap:12px;padding:calc(var(--t) + 12px) calc(var(--r) + 8px) calc(var(--b) + 8px) calc(var(--l) + 8px)}
+.menu::before{content:"";position:absolute;inset:auto 0 0;height:62%;background:linear-gradient(transparent,#2a1630e8 65%);z-index:-1}
+h1{font:400 clamp(44px,12vmin,84px)/.92 'Saira Stencil One','Saira Semi Condensed',sans-serif;margin:0;text-shadow:0 2px 0 #2a1630,0 0 26px #2a163099}
+#best{text-shadow:0 1px 4px #2a1630;font-weight:700;margin:6px 0 0}
+.foot{display:grid;gap:12px;max-width:560px}
+.go{background:var(--red);color:#2b0a05;font-weight:700;font-size:24px;min-height:60px;padding:0 34px;border-radius:8px;box-shadow:0 5px 0 #8f1f0c}
+.go:active{transform:translateY(3px);box-shadow:0 2px 0 #8f1f0c}
+.go:disabled{background:#8d7583;box-shadow:none}
+.alt{background:#fff3e424;min-height:46px;padding:0 18px;border-radius:8px;font-weight:700}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.jet{display:flex;align-items:center;gap:8px}
+.jet button{width:46px;height:46px;border-radius:50%;background:#fff3e424;font-size:22px;flex:none}
+.jet div{width:240px}
+.jet b{display:block;font-size:20px;line-height:1.1}
+.jet span{font-size:14px}
+p{margin:0}
+#note{background:var(--cream);color:#3a1c33;padding:10px 14px;border-radius:8px}
+#off{font-size:14px;color:var(--teal)}
+@media (orientation:landscape) and (max-height:520px){
+ .menu{flex-direction:row;align-items:flex-end}
+ .menu::before{height:auto;top:0;left:38%;background:linear-gradient(90deg,transparent,#2a1630e0 60%)}
+ .menu header{align-self:flex-start}
+ .foot{width:min(52%,420px);max-height:100%;gap:9px}
+ h1{font-size:clamp(40px,17vh,72px)}
+ .go{min-height:52px}
+}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:10px}
+.card{display:grid;gap:5px;text-align:left;background:#4a2b50;border-radius:8px;padding:12px 14px;align-content:start;touch-action:pan-y;grid-template-rows:auto auto 1fr auto;font-size:15px;line-height:1.3}
+.card b{font-size:18px}.card em{font-style:normal;font-weight:700;color:var(--teal)}
+.card .pips{margin:0}.card .pips i{width:26px;height:6px;border-radius:3px;box-shadow:inset 0 0 0 1.5px #8d6f93}.card .pips i.f{background:var(--teal);box-shadow:none}
+.card[aria-disabled]{background:#3a2140}.card[aria-disabled] em{color:#c9adc4}
+.card.got{animation:got .5s}@keyframes got{from{background:var(--teal)}}
+#cash{color:var(--teal);font-size:20px}
+.sheet{position:absolute;inset:0;background:#2a1630e6;overflow-y:auto;touch-action:pan-y;padding:calc(var(--t) + 14px) calc(var(--r) + 10px) calc(var(--b) + 14px) calc(var(--l) + 10px)}
+.sheet>div{max-width:620px;margin:auto;display:grid;gap:14px}
+h2{font:400 36px/1 'Saira Stencil One','Saira Semi Condensed',sans-serif;margin:0}
+.set{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));gap:12px 28px}
+.set label{display:grid;gap:5px;font-weight:700}
+.set small{font-size:14px;font-weight:500;color:#e2c6cf}
+select{background:#4a2b50;border:0;border-radius:8px;min-height:46px;padding:0 12px;width:100%;font-size:16px}
+input[type=range]{accent-color:var(--red);height:46px;width:100%;margin:0}
+dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:12px;margin:0}
+dt{font-size:14px;color:#e2c6cf}dd{margin:0;font-size:24px;font-weight:700;font-variant-numeric:tabular-nums}
+#final{font:400 64px/1 'Saira Stencil One','Saira Semi Condensed',sans-serif}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas><canvas id="hud"></canvas>
+
+<div class="play" id="play" hidden>
+ <div id="hit"></div>
+ <div id="topl"><div id="score">0</div><div id="hullbox"><div id="hull"></div></div><div id="shbox" hidden><div id="sh"></div></div><div id="tele"></div><div id="chain"></div></div>
+ <div id="rbox"><div id="rnd"></div><div id="lft"></div></div>
+ <div id="warn" hidden>Missile</div>
+ <div id="msg" aria-live="polite"></div>
+ <button id="pause" aria-label="Pause"><svg width="18" height="18" viewBox="0 0 18 18" fill="#fff3e4"><path d="M3 1h4v16H3zM11 1h4v16h-4z"/></svg></button>
+  <button id="flare" class="act"><svg width="38" height="34" viewBox="0 0 38 34" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"><path d="M19 3v8M19 23v8M5 17h8M25 17h8M9 7l5 5M24 22l5 5M29 7l-5 5M14 22l-5 5"/></svg>Flares<span class="pips" id="pips"></span></button>
+ <button id="missile" class="act"><svg width="30" height="30" viewBox="0 0 30 30" fill="currentColor"><path d="M27 3c-7 0-12 3-15 7l-6 1-3 5 5 1 5 5 1 5 5-3 1-6c4-3 7-8 7-15zM7 21l-4 6 6-4z"/></svg>Missiles<span class="pips" id="mpips"></span></button>
+ <button id="fire" class="act"><svg width="44" height="44" viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="3.6"><circle cx="22" cy="22" r="13"/><path d="M22 2v12M22 30v12M2 22h12M30 22h12"/></svg>Fire</button>
+</div>
+
+<div class="menu" id="menu">
+ <header><h1>Valley<br>jet fighter</h1><p id="best"></p></header>
+ <div class="foot">
+  <div class="jet"><button id="jp" aria-label="Previous jet">‹</button><div><b id="jn"></b><span id="jd"></span></div><button id="jx" aria-label="Next jet">›</button></div>
+  <p id="how">Hold the phone the way you like to play, then tap Fly. Tilt sideways to turn, tip its top edge toward you to climb.</p>
+  <p id="note" hidden></p>
+  <div class="row"><button class="go" id="fly" disabled>Loading</button><button class="alt" id="ups">Upgrades</button><button class="alt" id="opts">Settings</button><span id="off" hidden>Saved for offline</span></div>
+ </div>
+</div>
+
+<div class="sheet" id="sheet" hidden><div>
+ <h2 id="sheett">Paused</h2>
+ <div class="row"><button class="go" id="resume">Resume</button><button class="alt" id="level">Set current tilt as level</button><button class="alt" id="quit">End flight</button></div>
+ <div class="set">
+  <label for="mode">Steering<select id="mode"><option value="tilt">Tilt side to side</option><option value="turn">Turn your body</option><option value="drag">Drag on screen</option></select></label>
+  <label for="diff">Difficulty<select id="diff"><option value="0">Cadet</option><option value="1">Pilot</option><option value="2">Ace</option></select></label>
+  <label for="sens">Tilt sensitivity<input type="range" id="sens" min="0.5" max="2" step="0.1"></label>
+  <label for="inv">Climb by<select id="inv"><option value="1">Tipping the top toward you</option><option value="-1">Tipping the top away</option></select></label>
+  <label for="start" id="startl">Start at<select id="start"></select></label>
+  <label for="snd">Sound<select id="snd"><option value="1">On</option><option value="0">Off</option></select></label>
+ </div>
+ <div class="set"><p><b>Rounds.</b> Shoot down every jet to clear a round. The Dreadnought comes every fifth round. When its thin laser line finds you, move.</p><p><b>Flares.</b> Drop them when the ring round a missile turns solid. Too early and it ignores them.</p><p><b>Fire.</b> Hold for guns or lasers. Shots bend toward a target near the crosshair.</p><p><b>Missiles.</b> They home in on the locked target, or the nearest one ahead. They reload on their own.</p><p><b>Salvage.</b> Earn it from kills and cleared rounds, then spend it on upgrades you keep.</p><p><b>Stay low.</b> Above the ridges, radar sends missiles from behind. Skimming the ground earns points.</p><p><b>Rings.</b> Fly through to repair the jet and refill flares and missiles.</p></div>
+</div></div>
+
+<div class="sheet" id="over" hidden><div>
+ <h2 id="rank"></h2><div id="final"></div><p id="unl"></p>
+ <div class="row"><button class="go" id="again">Fly again</button><button class="alt" id="ups2">Upgrades</button><button class="alt" id="home">Hangar</button></div>
+ <dl id="stats"></dl>
+</div></div>
+
+<div class="sheet" id="shop" hidden><div>
+ <h2 id="shopt"></h2><p>Salvage <b id="cash"></b></p>
+ <div class="row"><button class="go" id="next"></button><button class="alt" id="shopquit">End flight</button></div>
+ <div class="cards" id="cards"></div>
+</div></div>
+
+<script src="three.min.js"></script>
+<script src="game.js"></script>
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{document.getElementById('off').hidden=false}).catch(()=>{})</script>
+</body>
+</html>
