@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Valley jet fighter</title>
-<meta name="claude:search" content="A 3D jet fighter arcade game played in a phone or desktop browser. The player tilts the phone to climb, dive and turn through a winding mountain valley, fires lasers and homing missiles, and drops flares that fool incoming missiles. Numbered rounds add more enemy jets, with a Dreadnought boss every fifth round and a shop for sci-fi upgrades between rounds. Three jets to unlock. Also called a flight shooter, canyon runner or gyroscope game.">
+<meta name="claude:search" content="A 3D jet fighter arcade game played in a phone or desktop browser. The player tilts the phone to climb, dive and turn through a winding mountain valley, fires lasers and homing missiles, and drops flares that fool incoming missiles. Numbered rounds add more enemy jets, with a Dreadnought boss every fifth round and a shop for sci-fi upgrades between rounds. From round 11 it becomes a free-flying dogfight over a neon city. Three jets to unlock. Also called a flight shooter, canyon runner or gyroscope game.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Valley Jet">
@@ -109,7 +109,7 @@ dt{font-size:14px;color:#e2c6cf}dd{margin:0;font-size:24px;font-weight:700;font-
 
 <div class="play" id="play" hidden>
  <div id="hit"></div>
- <div id="topl"><div id="score">0</div><div id="hullbox"><div id="hull"></div></div><div id="shbox" hidden><div id="sh"></div></div><div id="tele"></div><div id="chain"></div></div>
+ <div id="topl"><div id="score">0</div><div id="hullbox"><div id="hull"></div></div><div id="shbox" hidden><div id="sh"></div></div><div id="tele"></div><div id="fpsv" hidden></div><div id="chain"></div></div>
  <div id="rbox"><div id="rnd"></div><div id="lft"></div></div>
  <div id="warn" hidden>Missile</div>
  <div id="msg" aria-live="polite"></div>
@@ -138,9 +138,10 @@ dt{font-size:14px;color:#e2c6cf}dd{margin:0;font-size:24px;font-weight:700;font-
   <label for="sens">Tilt sensitivity<input type="range" id="sens" min="0.5" max="2" step="0.1"></label>
   <label for="inv">Climb by<select id="inv"><option value="1">Tipping the top toward you</option><option value="-1">Tipping the top away</option></select></label>
   <label for="start" id="startl">Start at<select id="start"></select></label>
+  <label for="fps">Frame rate<select id="fps"><option value="0">Hidden</option><option value="1">Shown</option></select></label>
   <label for="snd">Sound<select id="snd"><option value="1">On</option><option value="0">Off</option></select></label>
  </div>
- <div class="set"><p><b>Rounds.</b> Shoot down every jet to clear a round. The Dreadnought comes every fifth round. When its thin laser line finds you, move.</p><p><b>Flares.</b> Drop them when the ring round a missile turns solid. Too early and it ignores them.</p><p><b>Fire.</b> Hold for guns or lasers. Shots bend toward a target near the crosshair.</p><p><b>Missiles.</b> They home in on the locked target, or the nearest one ahead. They reload on their own.</p><p><b>Salvage.</b> Earn it from kills and cleared rounds, then spend it on upgrades you keep.</p><p><b>Stay low.</b> Above the ridges, radar sends missiles from behind. Skimming the ground earns points.</p><p><b>Rings.</b> Fly through to repair the jet and refill flares and missiles.</p></div>
+ <div class="set"><p><b>Rounds.</b> Shoot down every jet to clear a round. The Dreadnought comes every fifth round. When its thin laser line finds you, move.</p><p><b>Dogfights.</b> From round 11 you fly free over a city and can turn all the way round. The round map shows who is behind you. Turn hard to shake them off.</p><p><b>Flares.</b> Drop them when the ring round a missile turns solid. Too early and it ignores them.</p><p><b>Fire.</b> Hold for guns or lasers. Shots go exactly where your nose points, so put the crosshair on the target. With a target locked, aim at the small teal circle to hit it as it moves.</p><p><b>Missiles.</b> They home in on the locked target, or the nearest one ahead. They reload on their own.</p><p><b>Salvage.</b> Earn it from kills and cleared rounds, then spend it on upgrades you keep.</p><p><b>Stay low.</b> Above the ridges, radar sends missiles from behind. Skimming the ground earns points.</p><p><b>Rings.</b> Fly through to repair the jet and refill flares and missiles.</p></div>
 </div></div>
 
 <div class="sheet" id="over" hidden><div>
