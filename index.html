@@ -113,6 +113,7 @@ select{background:#4a2b50;border:0;border-radius:8px;min-height:46px;padding:0 1
 input[type=range]{accent-color:var(--red);height:46px;width:100%;margin:0}
 dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:12px;margin:0}
 dt{font-size:14px;color:#e2c6cf}dd{margin:0;font-size:24px;font-weight:700;font-variant-numeric:tabular-nums}
+#fxs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:4px 20px}#fxs label{display:flex;align-items:center;gap:10px;min-height:44px}#fxs input{width:24px;height:24px;accent-color:var(--red);margin:0;flex:none}
 #final{font:400 64px/1 'Saira Stencil One','Saira Semi Condensed',sans-serif}
 </style>
 </head>
@@ -153,9 +154,11 @@ dt{font-size:14px;color:#e2c6cf}dd{margin:0;font-size:24px;font-weight:700;font-
   <label for="inv">Climb by<select id="inv"><option value="1">Tipping the top toward you</option><option value="-1">Tipping the top away</option></select></label>
   <label for="start" id="startl">Start at<select id="start"></select></label>
   <label for="fps">Frame rate<select id="fps"><option value="0">Hidden</option><option value="1">Shown</option></select><small id="fpsn"></small></label>
-  <label for="gfx">Graphics<select id="gfx"><option value="auto">Automatic</option><option value="sharp">Sharpest</option><option value="smooth">Smoothest</option></select></label>
+  <label for="gfx">Graphics<select id="gfx"><option value="auto">Automatic</option><option value="sharp">Best looking</option><option value="smooth">Smoothest</option></select><small id="gfxn"></small></label>
   <label for="snd">Sound<select id="snd"><option value="1">On</option><option value="0">Off</option></select></label>
  </div>
+ <p><b>Effects</b></p>
+ <div id="fxs"></div>
  <div class="set"><p><b>Rounds.</b> Each one has a job: shoot down jets, race through gates, destroy a base, protect the transport or defend the city. If you fail, you can try again. The Dreadnought comes every fifth round. When its thin laser line finds you, move.</p><p><b>Barrel roll.</b> With tilt, swipe sideways anywhere clear of the buttons. With drag, double-tap. It dodges, and knocks plasma back at whoever fired it.</p><p><b>Slow-mo.</b> Kills, gates and rolls fill it. When it glows, tap for five seconds of slow motion with unlimited missiles.</p><p><b>Medals.</b> Up to three a round: Fast for beating the target time, Untouched for no hull damage, Sharp for accuracy or every gate. Each one pays extra salvage.</p><p><b>Dogfights.</b> From round 11 you fly free over a city and can turn all the way round. The round map shows who is behind you. Turn hard to shake them off.</p><p><b>Flares.</b> Drop them when the ring round a missile turns solid. Too early and it ignores them.</p><p><b>Fire.</b> Hold for the cannon. Shots go exactly where your nose points, so put the crosshair on the target. With a target locked, aim at the small teal circle to hit it as it moves.</p><p><b>Laser.</b> One tap fires a burst straight ahead for two to three seconds, then it takes 10 seconds to recharge. It hits hard and can shoot down missiles.</p><p><b>Missiles.</b> They home in on the locked target, or the nearest one ahead. They reload on their own.</p><p><b>Salvage.</b> Earn it from kills and cleared rounds, then spend it on upgrades you keep.</p><p><b>Stay low.</b> Above the ridges, radar sends missiles from behind. Skimming the ground earns points.</p><p><b>Rings.</b> Fly through to repair the jet and refill flares, missiles and the laser.</p></div>
 </div></div>
 
