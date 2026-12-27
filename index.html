@@ -61,6 +61,7 @@ button{border:0;cursor:pointer;touch-action:manipulation}
 .menu{isolation:isolate;position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;gap:12px;padding:calc(var(--t) + 12px) calc(var(--r) + 8px) calc(var(--b) + 8px) calc(var(--l) + 8px)}
 .menu::before{content:"";position:absolute;inset:auto 0 0;height:62%;background:linear-gradient(transparent,#2a1630e8 65%);z-index:-1}
 h1{font:400 clamp(44px,12vmin,84px)/.92 'Saira Stencil One','Saira Semi Condensed',sans-serif;margin:0;text-shadow:0 2px 0 #2a1630,0 0 26px #2a163099}
+#ver{font-size:14px;text-shadow:0 1px 4px #2a1630,0 0 8px #2a1630}
 #best{text-shadow:0 1px 4px #2a1630;font-weight:700;margin:6px 0 0}
 .foot{display:grid;gap:12px;max-width:560px}
 .go{background:var(--red);color:#2b0a05;font-weight:700;font-size:24px;min-height:60px;padding:0 34px;border-radius:8px;box-shadow:0 5px 0 #8f1f0c}
@@ -120,7 +121,7 @@ dt{font-size:14px;color:#e2c6cf}dd{margin:0;font-size:24px;font-weight:700;font-
 </div>
 
 <div class="menu" id="menu">
- <header><h1>Valley<br>jet fighter</h1><p id="best"></p></header>
+ <header><h1>Valley<br>jet fighter</h1><p id="best"></p><p id="ver"></p></header>
  <div class="foot">
   <div class="jet"><button id="jp" aria-label="Previous jet">‹</button><div><b id="jn"></b><span id="jd"></span></div><button id="jx" aria-label="Next jet">›</button></div>
   <p id="how">Hold the phone the way you like to play, then tap Fly. Tilt sideways to turn, tip its top edge toward you to climb.</p>
@@ -158,6 +159,17 @@ dt{font-size:14px;color:#e2c6cf}dd{margin:0;font-size:24px;font-weight:700;font-
 
 <script src="three.min.js"></script>
 <script src="game.js"></script>
-<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{document.getElementById('off').hidden=false}).catch(()=>{})</script>
+<script>
+if ('serviceWorker' in navigator) {
+  const sw = navigator.serviceWorker, had = !!sw.controller, menu = document.getElementById('menu'), off = document.getElementById('off');
+  let fresh = false, done = false;
+  // a newer copy has been saved: switch to it now if on the menu, or as soon as the menu is back
+  const swap = () => { if (fresh && !done && !menu.hidden) { done = true; location.reload(); } };
+  sw.addEventListener('controllerchange', () => { if (had) { fresh = true; off.textContent = 'Updating'; swap(); } });
+  new MutationObserver(swap).observe(menu, { attributes: true, attributeFilter: ['hidden'] });
+  const check = r => r.update().catch(() => {});
+  sw.register('sw.js', { updateViaCache: 'none' }).then(r => { document.addEventListener('visibilitychange', () => { if (!document.hidden) check(r); }); check(r); return sw.ready; }).then(() => { off.hidden = false; }).catch(() => {});
+}
+</script>
 </body>
 </html>

@@ -6,4 +6,6 @@
 
 After that it plays full screen in airplane mode, with tilt steering. iPhones only allow tilt on https pages, so opening index.html straight from the Files app will not work.
 
-If you change a file, raise the number in NAME at the top of sw.js so phones pick up the new copy.
+To update, replace all the files on the host. Open the game while online and leave it on the menu for a few seconds. It switches to the new version by itself, and the version number on the menu goes up.
+
+If you change a file yourself, raise NAME at the top of sw.js and VERSION at the top of game.js.

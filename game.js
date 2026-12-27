@@ -1,5 +1,6 @@
 'use strict';
 {
+const VERSION = 5; // shown on the menu; raise it together with NAME in sw.js
 const T = THREE, $ = i => document.getElementById(i);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t;
 const smooth = (x, a, b) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
@@ -399,7 +400,7 @@ function plan(n) {
   const boss = n % 5 === 0, jets = n <= 5 ? [1, 2, 2, 3, 3][n - 1] : boss ? Math.min(6, 2 + n / 5) : Math.min(8, 3 + Math.ceil(n % 5 / 2) + Math.floor(n / 5) - 1); return { jets, boss, sam: n >= 3, plasma: n >= 3 }; }
 function startRound(n) {
   const p = G.plan = plan(n); Object.assign(G, { round: n, phase: 'intro', pt: 0, queue: p.jets, bossDue: p.boss, next: 0, sam: 5, fl: G.jet.flares, ms: G.jet.msl, sh: G.jet.shield }); time = p.boss ? 4 : p.air ? [2, 3, 0, 1][(n - 1) % 5] : (n - 1) % 5; setWorld(p.air ? 1 : 0); save.reach = Math.max(save.reach, n); store();
-  say(`Round ${n}`, `${NUM[p.jets]} enemy jet${p.jets > 1 ? 's' : ''}${p.boss ? ' and the Dreadnought' : n === 11 ? ', open sky. Chase them down' : p.sam && !p.air ? ', launchers on the ground' : ''}`, n === 11 ? 4 : 3); tone(440, .3, .15, 880, 'triangle');
+  say(`Round ${n}`, `${p.air ? 'Dogfight. ' : ''}${NUM[p.jets]} enemy jet${p.jets > 1 ? 's' : ''}${p.boss ? ' and the Dreadnought' : n === 11 ? ' in the open sky' : p.sam && !p.air ? ', launchers on the ground' : ''}`, n === 11 ? 4 : 3); tone(440, .3, .15, 880, 'triangle');
 }
 const left = () => G.queue + (G.bossDue ? 1 : 0) + foes.filter(f => f.k !== 'sam' && !f.dead).length;
 function rounds(dt, df) {
@@ -730,6 +731,7 @@ function menu() {
   $('jn').textContent = j.name; $('jd').textContent = ok ? j.text : `Score ${j.need.toLocaleString()} to unlock`; $('fly').disabled = !ok; $('fly').textContent = ok ? (skipTilt ? 'Fly with drag' : 'Fly') : 'Locked'; $('best').textContent = save.best ? `Best ${save.best.toLocaleString()}` : '';
   if (!touch) $('how').textContent = 'Steer with the mouse or arrow keys. Space fires, M launches missiles, F drops flares, P pauses.'; else if (save.mode === 'drag') $('how').textContent = 'Drag on the left of the screen to steer.'; else if (save.mode === 'turn') $('how').textContent = 'Hold the phone up, then tap Fly. Turn left or right to steer, tip its top edge toward you to climb.'; show('menu');
 }
+$('ver').textContent = `Version ${VERSION}`;
 let skipTilt = false, busy = false;
 $('fly').onclick = async () => {
   if (busy) return; busy = true; audio();
