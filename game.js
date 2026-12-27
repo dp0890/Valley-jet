@@ -1,6 +1,6 @@
 'use strict';
 {
-const VERSION = 9; // shown on the menu; raise it together with NAME in sw.js
+const VERSION = 10; // shown on the menu; raise it together with NAME in sw.js
 const T = THREE, $ = i => document.getElementById(i);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t;
 const smooth = (x, a, b) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
@@ -224,48 +224,135 @@ class Build {
 }
 const paint = new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: .95, metalness: .42, normalMap: skinN, roughnessMap: skinR, metalnessMap: skinR, envMapIntensity: .6 }); paint.normalScale.set(.55, .55);
 const matte = new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: .9, metalness: 0 });
-function jetGeo(o) {
-  const b = new Build(), B = o.body, D = o.dark, A = o.accent;
-  b.loft([[-9, .04, .04, -.1, D], [-7.6, .38, .34, -.05, D], [-6.9, .55, .5, 0], [-5, .85, .8, .08], [-2.5, 1.1, 1.02, .12], [0, 1.35, 1, .1], [4, 1.5, .92, .05], [6.8, 1.25, .7, 0]], B, 12);
-  b.loft([[-5.9, .1, .05, .72], [-4.9, .5, .55, .82], [-3.5, .58, .72, .9], [-1.8, .4, .45, 1], [-.3, .1, .1, .98]], o.glass, 10);
-  b.loft([[-.4, .1, .1, .9], [2, .32, .35, .85], [6, .12, .12, .7]], D, 6);
-  for (const x of [-1, 1]) {
-    b.loft([[-1.9, .55, .62, -.2, D], [-1.7, .62, .68, -.18], [2.5, .72, .62, -.1], [5, .55, .55, 0]], B, 6, x * 1.5);
-    b.loft([[6.2, .62, .6, 0, D], [7.1, .66, .64, 0, '#6b5a5e'], [8.1, .5, .48, 0, '#2a2026']], D, 10, x * .72);
-  }
-  const s = o.span, w = o.sweep;
-  b.both([[1.4, .02, -2.6 + w * .1], [s * .82, -.08, 1.2 + w], [s * .82, -.08, 4.3 + w * .35], [1.4, .02, 4.7]], [0, .11, 0], B);
-  b.both([[s * .82, -.08, 1.2 + w], [s, -.1, 2.1 + w], [s, -.1, 4.1 + w * .35], [s * .82, -.08, 4.3 + w * .35]], [0, .1, 0], A);
-  b.both([[1.2, .14, -5.2], [2.5, .1, -1.6], [1.2, .14, -1.2]], [0, .07, 0], D);
-  if (o.stab) b.both([[1.2, 0, 5], [3.9, -.1, 7.2], [3.9, -.1, 8.3], [1.2, 0, 7.4]], [0, .09, 0], B);
-  if (o.twin) {
-    b.both([[1.2, .5, 3.6], [1.95, 2.9, 5.9], [2.02, 2.9, 7.3], [1.2, .5, 6.9]], [.09, 0, 0], B);
-    b.both([[1.95, 2.9, 5.9], [2.2, 3.7, 6.7], [2.24, 3.7, 7.6], [2.02, 2.9, 7.3]], [.08, 0, 0], A);
-  } else {
-    b.slab([[0, .7, 2.6], [0, 3.6, 5.8], [0, 3.6, 7.6], [0, .7, 7.2]], [.12, 0, 0], B); b.slab([[0, 3.6, 5.8], [0, 4.4, 6.7], [0, 4.4, 7.9], [0, 3.6, 7.6]], [.1, 0, 0], A);
-  }
-  for (const x of [-s * .55, s * .55]) b.loft([[-.6 + w * .5, .03, .03, -.55, A], [.1 + w * .5, .2, .2, -.55, '#fff3e4'], [3.4 + w * .3, .2, .2, -.55, '#fff3e4']], '#fff3e4', 6, x);
-  return b.done();
+/* ---------- aircraft: one unit is about one metre, nose toward -z ---------- */
+// rectangular tube for intakes and square nozzles: [z, half width, half height, y, colour]
+Build.prototype.duct = function (S, k, x = 0) {
+  const ring = s => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(c => [x + c[0] * s[1], s[3] + c[1] * s[2], s[0]]), cap = (s, c) => { const R = ring(s); this.ref = null; this.tri(R[0], R[1], R[2], c); this.tri(R[0], R[2], R[3], c); };
+  for (let j = 0; j < S.length - 1; j++) { const A = ring(S[j]), B = ring(S[j + 1]), q = S[j][4] || k; this.ref = [x, (S[j][3] + S[j + 1][3]) / 2, (S[j][0] + S[j + 1][0]) / 2]; for (let i = 0; i < 4; i++) { const m = (i + 1) % 4; this.tri(A[i], B[i], B[m], q); this.tri(A[i], B[m], A[m], q); } }
+  cap([S[0][0] + .12, S[0][1] * .98, S[0][2] * .98, S[0][3]], '#15181b'); cap(S[S.length - 1], S[S.length - 1][4] || k); return this;
+};
+const NOZ = '#4a4644', TIP = '#2b3034', MSL = '#d9dcdc';
+const nozzle = (b, x, y, z, r) => b.loft([[z - .5, r, r, y, NOZ], [z + .4, r * 1.04, r * 1.04, y, '#6a625c'], [z + 1.2, r * .82, r * .82, y, '#1c1a1a']], NOZ, 12, x);
+function missile(b, x, y, z, l = 2.9, k = MSL, r = .09) { // the same on both sides
+  for (const s of [-x, x]) { b.loft([[z, .02, .02, y, TIP], [z + .35, r, r, y], [z + l, r, r, y]], k, 6, s); b.slab([[s - r * 4, y, z + l - .1], [s, y, z + l - .7], [s + r * 4, y, z + l - .1]], [0, .015, 0], k); b.slab([[s, y - r * 4, z + l - .1], [s, y, z + l - .7], [s, y + r * 4, z + l - .1]], [.015, 0, 0], k); }
 }
-const JETS = [
-  { name: 'Kestrel', text: 'Balanced, four flares', need: 0, hull: 100, flares: 4, turn: 1, speed: 1, rate: 13, geo: jetGeo({ body: '#ded6d3', dark: '#5b4a55', accent: '#ff4b2b', glass: '#3a2038', span: 6.6, sweep: 1.4, stab: 1, twin: 1 }) },
-  { name: 'Rhino', text: 'Tough hull, six flares, heavy in turns', need: 10000, hull: 150, flares: 6, turn: .84, speed: .95, rate: 15, geo: jetGeo({ body: '#8f9a78', dark: '#454a3a', accent: '#ffd08a', glass: '#c98a3a', span: 7.6, sweep: .2, stab: 1, twin: 1 }) },
-  { name: 'Swift', text: 'Fast and nimble, thin hull', need: 30000, hull: 80, flares: 4, turn: 1.22, speed: 1.12, rate: 19, geo: jetGeo({ body: '#2f6f7d', dark: '#173a45', accent: '#5fe3d6', glass: '#ffb48a', span: 5.6, sweep: 2.4, stab: 0, twin: 0 }) },
-];
-const trimGeo = o => { const w = o.sweep, a = o.span * .8; return new Build().both([[1.5, .17, -2.3 + w * .1], [a, .07, 1.5 + w], [a, .07, 1.95 + w], [1.5, .17, -1.6 + w * .1]], [0, .03, 0], '#fff').both([[1.5, .16, 3.7], [a, .07, 3.4 + w * .4], [a, .07, 3.7 + w * .4], [1.5, .16, 4.1]], [0, .03, 0], '#fff').done(); };
-JETS[0].trim = trimGeo({ span: 6.6, sweep: 1.4 }); JETS[1].trim = trimGeo({ span: 7.6, sweep: .2 }); JETS[2].trim = trimGeo({ span: 5.6, sweep: 2.4 });
-const foeTrim = trimGeo({ span: 6.4, sweep: 2 }), pink = new T.MeshBasicMaterial({ color: 0xff4fa3, side: T.DoubleSide });
-const bossTrim = new Build().both([[3, .95, -4.6], [23, 1.42, 6.6], [23, 1.42, 7.3], [3, .95, -3.2]], [0, .05, 0], '#fff').both([[3, .95, 2.6], [22, 1.42, 8.4], [22, 1.42, 8.9], [3, .95, 3.6]], [0, .05, 0], '#fff').loft([[-9, .05, .05, 2.5], [-7, 1.1, .7, 2.7], [-4, 1.1, .7, 2.8], [-2, .05, .05, 2.7]], '#fff', 8).loft([[-16, .05, .05, -1], [-15, .9, .9, -1.3], [-13.6, .7, .7, -1.3], [-13, .05, .05, -1.2]], '#fff', 8).done();
-const foeGeo = jetGeo({ body: '#a3343a', dark: '#3a1c2c', accent: '#ffd08a', glass: '#ff9a5c', span: 6.4, sweep: 2, stab: 0, twin: 0 });
-const bossGeo = (() => {
-  const b = new Build(), B = '#8c4a4f', D = '#2b1a29';
-  b.loft([[-17, .3, .2, 0, D], [-14, 2, 1.4, .1], [-7, 3.2, 2.4, .2], [4, 3, 2.3, .2], [14, 1.4, 1.2, .8], [18, .4, .5, 1.2]], B, 12);
-  b.loft([[-14.6, .5, .2, 1.2], [-12.6, 1.2, .8, 1.5], [-10, .8, .5, 2]], '#ff9a5c', 8);
-  b.both([[2.6, .4, -6], [24, .9, 6], [24, .9, 9.5], [2.6, .4, 5]], [0, .4, 0], B, D); b.both([[20, .8, 3.9], [24.6, .92, 6.4], [24.6, .92, 9.6], [20, .8, 8.6]], [0, .46, 0], '#ff3a1c');
-  b.both([[.6, 1, 13], [8, 1.4, 17.5], [8, 1.4, 20], [.6, 1, 18]], [0, .25, 0], B); b.slab([[0, 1.5, 9], [0, 9, 17], [0, 9, 20.5], [0, 1.5, 18]], [.3, 0, 0], '#ff3a1c');
-  for (const x of [-15, -8, 8, 15]) b.loft([[-3 + Math.abs(x) * .28, 1.1, 1.1, -.9, D], [-2.6 + Math.abs(x) * .28, 1.35, 1.35, -.9], [3.6 + Math.abs(x) * .28, .9, .9, -.9]], D, 8, x);
-  return b.done();
+// paint scheme: 1 soft cloud pattern, 2 digital, 3 splinter. a and b are the extra tones, belly goes underneath
+function skin(b, o) {
+  const g = b.done(), n = g.attributes.normal.array, c = g.attributes.color.array, N = c.length / 3, B = col(o.body), a = col(o.a || o.body), d = col(o.b || o.a || o.body), u = o.belly && col(o.belly), ca = new Float32Array(N * 3), cb = new Float32Array(N * 3), cs = new Float32Array(N * 2);
+  for (let i = 0; i < N; i += 3) {
+    if (Math.abs(c[i * 3] - B.r) + Math.abs(c[i * 3 + 1] - B.g) + Math.abs(c[i * 3 + 2] - B.b) > .004) continue; const low = u && n[i * 3 + 1] + n[i * 3 + 4] + n[i * 3 + 7] < -1.05;
+    for (let k = i; k < i + 3; k++) { if (low) { c[k * 3] = u.r; c[k * 3 + 1] = u.g; c[k * 3 + 2] = u.b; } else if (o.style) { ca.set([a.r, a.g, a.b], k * 3); cb.set([d.r, d.g, d.b], k * 3); cs[k * 2] = o.style; cs[k * 2 + 1] = o.size || .4; } }
+  }
+  g.setAttribute('ca', new T.BufferAttribute(ca, 3)); g.setAttribute('cb', new T.BufferAttribute(cb, 3)); g.setAttribute('cs', new T.BufferAttribute(cs, 2)); return g;
+}
+paint.onBeforeCompile = s => {
+  s.vertexShader = 'attribute vec3 ca,cb;attribute vec2 cs;varying vec3 vA,vB,vO;varying vec2 vS;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvA=ca;vB=cb;vS=cs;vO=position;');
+  s.fragmentShader = `varying vec3 vA,vB,vO;varying vec2 vS;
+  float cH(vec2 p){return fract(sin(dot(p,vec2(12.99,78.23)))*4375.85);}
+  float cN(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(cH(i),cH(i+vec2(1.,0.)),f.x),mix(cH(i+vec2(0.,1.)),cH(i+1.),f.x),f.y);}
+  float cT(float x){return abs(fract(x)-.5)*2.;}\n` + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+  if(vS.x>.5){vec2 p=vec2(vO.x+vO.y*.6,vO.z+vO.y*.35);float n,m,w;
+    if(vS.x>2.5){p*=vS.y;n=(cT(dot(p,vec2(.31,.22)))+cT(dot(p,vec2(-.19,.37))+.3)+cT(dot(p,vec2(.43,-.07))+.6))*.333;m=(cT(dot(p,vec2(.27,-.29))+.2)+cT(dot(p,vec2(.11,.41))+.7)+cT(dot(p,vec2(-.38,.1))))*.333;w=.012;}
+    else{if(vS.x>1.5)p=floor(p*3.2)/3.2;p*=vS.y;n=cN(p+3.7)*.68+cN(p*2.3+9.1)*.32;m=cN(p+21.3)*.68+cN(p*2.1+33.)*.32;w=vS.x>1.5?.001:.035;}
+    diffuseColor.rgb=mix(diffuseColor.rgb,vA,smoothstep(.52-w,.52+w,n));diffuseColor.rgb=mix(diffuseColor.rgb,vB,smoothstep(.62-w,.62+w,m));}`).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*.13;'); // a little fill so the paint still reads from behind
+};
+const plane3 = (b, o, x) => ({ geo: skin(b, o), noz: x.noz, tip: x.tip, trim: new Build().both([[x.w[0][0], x.w[0][1] + .16, x.w[0][2] + .35], [x.w[1][0], x.w[1][1] + .13, x.w[1][2] + .2], [x.w[1][0], x.w[1][1] + .13, x.w[1][2] + .45], [x.w[0][0], x.w[0][1] + .16, x.w[0][2] + .8]], [0, .02, 0], '#fff').done() });
+
+const hornet = (() => {
+  const b = new Build(), o = { body: '#87939b', a: '#76828b', belly: '#aab4b9', style: 1, size: .22 }, B = o.body, L = '#98a3aa', w = [[1.3, .1, -1.5], [6.3, .02, 1.3], [6.3, .02, 3.1], [1.3, .1, 3.9]];
+  b.loft([[-9.2, .04, .04, -.15, '#6d767c'], [-7.9, .42, .38, -.08, '#7b858c'], [-6.8, .62, .6, 0], [-5, .8, .85, .1], [-3, .92, .92, .15], [0, 1.2, .78, .12], [4, 1.35, .68, .08], [7, 1.25, .58, .05]], B, 14);
+  b.loft([[-6.4, .08, .05, .55], [-5.3, .44, .5, .8], [-3.9, .5, .7, .92], [-2.2, .36, .44, .95], [-.8, .08, .1, .9]], '#3b4448', 12); b.loft([[-1.6, .2, .3, .85], [2, .34, .3, .72], [6, .1, .1, .6]], B, 8);
+  b.both([[.6, .3, -5.6], [1.35, .26, -4.2], [2.15, .18, -1.9], [2.15, .14, .2], [.6, .2, .4]], [0, .06, 0], B); b.both(w, [0, .1, 0], B);
+  for (const x of [-1.35, 1.35]) { b.duct([[-1.6, .52, .48, -.45], [2, .6, .55, -.35], [5.5, .55, .5, -.1]], L, x); nozzle(b, x * .47, .05, 7.4, .6); }
+  b.both([[1.25, .55, 2.9], [2.3, 3.5, 5.2], [2.42, 3.5, 6.6], [1.35, .55, 6.1]], [.07, .02, 0], B); b.both([[2.12, 3, 4.82], [2.3, 3.5, 5.2], [2.42, 3.5, 6.6], [2.24, 3, 6.5]], [.085, .02, 0], '#23405e'); b.both([[1.25, 0, 5.9], [3.75, -.08, 7.6], [3.75, -.08, 8.8], [1.25, 0, 8.3]], [0, .07, 0], B);
+  missile(b, 6.4, .02, .2); missile(b, 4.6, -.45, .2, 3.3); missile(b, 3.2, -.5, -.3, 3.3); return plane3(b, o, { noz: [[-.63, .05, 8.4], [.63, .05, 8.4]], tip: 6.3, w });
 })();
+const warthog = (() => {
+  const b = new Build(), o = { body: '#8b9599', a: '#707b81', belly: '#a0a9ac', style: 1, size: .3 }, B = o.body, w = [[4.2, -.42, -.9], [8.7, .2, -.1], [8.7, .2, 1.3], [4.2, -.42, 2]];
+  b.loft([[-8.7, .1, .1, -.5, '#1d2022'], [-7.6, .13, .13, -.45, '#1d2022']], '#1d2022', 8); b.loft([[-8, .2, .22, -.28, '#4c555a'], [-7.4, .5, .55, -.15], [-6, .72, .82, 0], [-4, .8, .95, .05], [0, .8, .9, .02], [4, .66, .7, .2], [8, .22, .3, .55]], B, 14);
+  b.loft([[-6.4, .1, .05, .65], [-5.5, .46, .55, .85], [-4.3, .5, .72, .95], [-3.1, .34, .4, .95], [-2.2, .08, .1, .85]], '#46525a', 12);
+  b.both([[.6, -.42, -.9], [4.2, -.42, -.9], [4.2, -.42, 2], [.6, -.42, 2]], [0, .19, 0], B); b.both(w, [0, .13, 0], B); b.both([[8.6, .2, -.1], [8.95, -.25, .3], [8.95, -.25, 1.2], [8.6, .2, 1.3]], [.05, .05, 0], B);
+  for (const x of [-1.42, 1.42]) { b.loft([[.7, .78, .78, 1.3, '#23282b'], [.85, .86, .86, 1.3], [2, .9, .9, 1.3], [3.6, .74, .74, 1.36], [4.5, .55, .55, 1.4, '#2a2726']], B, 14, x); b.loft([[.55, .03, .03, 1.3, '#2b3134'], [1, .62, .62, 1.3, '#2b3134']], '#2b3134', 10, x); b.slab([[x * .4, .6, 1.4], [x * .7, 1.1, 1.4], [x * .7, 1.1, 3.4], [x * .4, .6, 3.4]], [.12, 0, 0], B); }
+  b.both([[0, .55, 5.9], [2.85, .55, 6], [2.85, .55, 7.8], [0, .55, 7.8]], [0, .1, 0], B); b.both([[2.9, -.35, 5.9], [2.9, 2.4, 6.6], [2.9, 2.5, 7.8], [2.9, -.35, 7.9]], [.08, 0, 0], B); b.both([[2.9, 2.1, 6.5], [2.9, 2.4, 6.6], [2.9, 2.5, 7.8], [2.9, 2.1, 7.8]], [.095, 0, 0], '#8f2f2a');
+  b.loft([[-1.6, .1, .1, -.85], [-1, .36, .36, -.85], [1.6, .36, .36, -.85], [2.3, .1, .1, -.8]], B, 8, 2.75).loft([[-1.6, .1, .1, -.85], [-1, .36, .36, -.85], [1.6, .36, .36, -.85], [2.3, .1, .1, -.8]], B, 8, -2.75);
+  missile(b, 3.7, -1, -1.3, 2.6, '#6d7363', .17); missile(b, 4.7, -.95, -1.2, 2.6, '#e3e2d8', .16); missile(b, 5.8, -.7, -1, 2.4, '#6d7363', .17); missile(b, 7.2, -.3, -1.1); return plane3(b, o, { noz: [[-1.42, 1.4, 4.3], [1.42, 1.4, 4.3]], tip: 8.7, w });
+})();
+const falcon = (() => {
+  const b = new Build(), o = { body: '#828c93', a: '#59636b', belly: '#9aa3a8', style: 1, size: .17 }, B = o.body, w = [[.9, .05, -1.5], [4.65, .02, 1.8], [4.65, .02, 2.8], [.9, .05, 3.2]];
+  b.loft([[-8.4, .02, .02, .02, TIP], [-7.6, .04, .04, .02, '#7a8389'], [-6.4, .36, .34, .03, '#7a8389'], [-5.6, .5, .48, .06], [-4, .64, .7, .1], [-1, .9, .85, .08], [3, .95, .86, .02], [6, .74, .72, 0]], B, 14);
+  b.loft([[-5.5, .08, .05, .45], [-4.6, .42, .5, .68], [-3.4, .47, .72, .8], [-1.9, .34, .46, .82], [-.8, .08, .1, .8]], '#5c4d2c', 12); b.loft([[-1.8, .2, .4, .7], [1, .3, .32, .7], [3.5, .16, .2, .8]], B, 8);
+  b.loft([[-3.3, .66, .4, -.88, '#191c1f'], [-3.15, .74, .48, -.88], [0, .78, .55, -.72], [3.2, .5, .4, -.4]], B, 12); b.both([[.5, .12, -4.4], [.95, .1, -1.6], [.95, .08, .3], [.5, .1, .3]], [0, .05, 0], B); b.both(w, [0, .08, 0], B);
+  b.slab([[0, .75, 1.6], [0, 1.25, 3], [0, 3.9, 5], [0, 3.9, 6.4], [0, .75, 5.7]], [.09, 0, 0], B); b.slab([[0, 3.35, 4.58], [0, 3.9, 5], [0, 3.9, 6.4], [0, 3.35, 6.3]], [.105, 0, 0], '#8c2f2c'); b.both([[.7, 0, 4.4], [2.95, -.22, 6], [2.95, -.22, 6.9], [.7, 0, 6.8]], [0, .06, 0], B); b.both([[.5, -.6, 3.4], [.95, -1.5, 4.1], [.95, -1.5, 5.1], [.5, -.6, 5.3]], [.05, .02, 0], B);
+  nozzle(b, 0, 0, 6.3, .7); missile(b, 4.72, .02, .7); missile(b, 3.7, -.35, .3, 3.2); for (const x of [-2.1, 2.1]) b.loft([[-1.9, .03, .03, -.62], [-1, .3, .3, -.62], [2.2, .3, .3, -.62], [3.3, .05, .05, -.62]], '#8e979c', 8, x); return plane3(b, o, { noz: [[0, 0, 7.2]], tip: 4.7, w });
+})();
+const tomcat = (() => {
+  const b = new Build(), o = { body: '#99a2a6', a: '#8c969b', belly: '#dfe2e0', style: 1, size: .15 }, B = o.body, K = '#20242a', w = [[2.7, .26, -.9], [7.7, .14, 3.5], [7.3, .14, 5], [2.7, .26, 2.9]];
+  b.loft([[-10.2, .02, .02, -.1, TIP], [-9.6, .05, .05, -.1, K], [-8, .5, .48, 0, K], [-6.6, .7, .7, .08], [-4.5, .8, .95, .15], [-2, .85, .95, .18], [1, .95, .7, .15], [5, .9, .45, .1], [8.2, .45, .16, .1]], B, 14);
+  b.loft([[-7, .08, .05, .7], [-6, .45, .5, .9], [-4.6, .5, .66, 1], [-3, .46, .6, 1.02], [-1.6, .3, .36, 1], [-.5, .08, .1, .9]], '#46545c', 12);
+  b.duct([[-1.5, 2.1, .2, .12], [6.6, 2, .16, .1]], B); for (const x of [-1.75, 1.75]) { b.duct([[-2.7, .56, .66, -.22], [0, .66, .7, -.28], [4, .7, .66, -.1], [6, .62, .6, 0]], B, x); nozzle(b, x, 0, 6.6, .68); }
+  b.both([[1, .3, -3.7], [2.9, .26, -.6], [2.9, .26, 2.9], [1, .3, 3]], [0, .1, 0], B); b.both(w, [0, .1, 0], B); b.both([[1.75, .5, 3.4], [2, 3.3, 5.9], [2.02, 3.3, 7.4], [1.8, .5, 7]], [.07, 0, 0], K); b.both([[1.92, 2.5, 5.2], [1.95, 2.8, 5.45], [1.98, 2.8, 7.32], [1.95, 2.5, 7.28]], [.085, 0, 0], '#d9b23c'); b.both([[2.3, 0, 4.7], [5.1, -.08, 7.2], [5.1, -.08, 8.3], [2.3, 0, 7.4]], [0, .07, 0], B);
+  missile(b, 3, -.55, -1.2, 3); missile(b, .5, -.9, -2.6, 4, '#e3e5e3', .18); return plane3(b, o, { noz: [[-1.75, 0, 7.5], [1.75, 0, 7.5]], tip: 7.6, w });
+})();
+const raptor = (() => {
+  const b = new Build(), o = { body: '#7e888e', a: '#616b72', b: '#8f999e', belly: '#9ba4a8', style: 1, size: .24 }, B = o.body, w = [[1.7, .12, -2.1], [6.75, .02, 2.8], [6.75, .02, 3.8], [5.2, .05, 4.6], [1.7, .12, 4]];
+  b.loft([[-9.5, .04, .03, 0, '#8d979c'], [-7.8, .58, .42, .05, '#8d979c'], [-6, .9, .68, .1], [-3.4, 1.25, .9, .12], [0, 1.75, .8, .1], [4, 1.8, .62, .1], [6.6, 1.5, .42, .1]], B, 10);
+  b.loft([[-6.9, .08, .05, .55], [-5.8, .45, .5, .75], [-4.4, .5, .68, .88], [-2.8, .36, .42, .92], [-1.6, .08, .1, .88]], '#6e5626', 12); b.both([[.2, .06, -9], [.85, .06, -7], [1.9, .08, -3.2], [.2, .08, -3]], [0, .05, 0], B);
+  for (const x of [-1.6, 1.6]) { b.duct([[-3.5, .5, .5, -.12], [0, .6, .52, -.15], [4, .4, .4, -.05]], B, x); b.duct([[5.6, .62, .46, .08], [7.2, .62, .4, .08, '#5a5856'], [8.5, .6, .16, .08, '#2a2827']], B, x * .47); }
+  b.both(w, [0, .1, 0], B); b.both([[1.85, .45, 2.3], [3.35, 3.15, 4.4], [3.45, 3.15, 5.8], [2, .45, 6.2]], [.08, .03, 0], B); b.both([[1.55, .06, 4.9], [4.35, .02, 6.9], [4.35, .02, 7.8], [3, .04, 8.9], [1.55, .06, 8.1]], [0, .07, 0], B); return plane3(b, o, { noz: [[-.75, .08, 8.2], [.75, .08, 8.2]], tip: 6.7, w });
+})();
+const mig21 = (() => {
+  const b = new Build(), o = { body: '#bfa47a', a: '#7e6a47', b: '#6c7850', belly: '#a6bac6', style: 1, size: .5 }, B = o.body;
+  b.loft([[-8.8, .02, .02, -.3], [-6.4, .05, .05, -.35]], '#8f9698', 6); b.loft([[-7.5, .02, .02, 0, '#4b6a52'], [-6.4, .3, .3, 0, '#1b1e20'], [-6, .4, .4, 0, '#1b1e20']], '#1b1e20', 12); b.loft([[-6.7, .46, .46, 0, '#b9bfc2'], [-6.45, .5, .5, 0], [-4.5, .62, .64, 0], [0, .7, .74, .02], [4, .68, .72, .02], [6.3, .52, .54, 0]], B, 14); nozzle(b, 0, 0, 6.4, .46);
+  b.loft([[-5, .08, .05, .5], [-4.2, .36, .42, .62], [-3, .38, .46, .7], [-2, .26, .32, .75]], '#5b7078', 10); b.loft([[-2.6, .28, .34, .7], [1, .26, .3, .72], [5, .1, .1, .6]], B, 8);
+  b.both([[.62, -.12, -1.9], [3.55, -.2, 2.6], [3.55, -.2, 3], [.62, -.12, 3.2]], [0, .06, 0], B); b.slab([[0, .55, 1.5], [0, 1.1, 2.7], [0, 3.1, 5], [0, 3.1, 6.6], [0, .55, 6.1]], [.07, 0, 0], B); b.both([[.5, 0, 4.4], [1.95, -.04, 6.2], [1.95, -.04, 6.9], [.5, 0, 6.3]], [0, .05, 0], B); b.slab([[0, -.6, 3.2], [0, -1.15, 3.9], [0, -1.15, 5.4], [0, -.6, 5.7]], [.05, 0, 0], B); missile(b, 2.1, -.55, -.4, 2.8); return skin(b, o);
+})();
+const mig29 = (() => {
+  const b = new Build(), o = { body: '#97a29c', a: '#5d7065', b: '#7b8a86', belly: '#b9c4c9', style: 2, size: .34 }, B = o.body;
+  b.loft([[-9.4, .02, .02, -.05, TIP], [-8.6, .05, .05, -.05, '#d5d9d9'], [-7.2, .46, .44, 0, '#d5d9d9'], [-6, .62, .62, .08], [-4, .76, .85, .18], [-1, .9, .75, .25], [3, .9, .5, .2], [7.6, .3, .16, .15]], B, 14); b.loft([[-6.4, .08, .05, .55], [-5.4, .42, .46, .8], [-4, .46, .6, .95], [-2.4, .32, .4, 1], [-.6, .12, .2, .85]], '#4a5a60', 12);
+  b.both([[.5, .3, -5.4], [1.5, .26, -3], [2.2, .22, -1.2], [2.2, .18, 4.6], [.5, .25, 5]], [0, .14, 0], B); for (const x of [-1.35, 1.35]) { b.duct([[-2.4, .5, .55, -.62], [1, .6, .62, -.5], [5, .58, .55, -.1]], B, x); nozzle(b, x, 0, 5.9, .6); }
+  b.both([[2, .2, -1], [5.75, .05, 1.9], [5.75, .05, 2.9], [2, .2, 3.5]], [0, .09, 0], B); b.both([[1.75, .4, 2.4], [2.15, 3.1, 5], [2.18, 3.1, 6.3], [1.8, .4, 5.9]], [.07, 0, 0], B); b.both([[2, .05, 5], [4.1, 0, 7.1], [4.1, 0, 7.8], [2, .05, 7.5]], [0, .06, 0], B); missile(b, 3.4, -.35, -.2, 3.2); missile(b, 4.7, -.25, .4); return skin(b, o);
+})();
+const su35 = (() => {
+  const b = new Build(), o = { body: '#7f9db4', a: '#4d6f8c', b: '#b4c3cb', belly: '#a5bfd0', style: 3, size: .55 }, B = o.body;
+  b.loft([[-11.6, .02, .02, -.45, TIP], [-10.8, .06, .06, -.42, '#e1e4e3'], [-9, .55, .52, -.22, '#e1e4e3'], [-7.6, .74, .72, -.02], [-5.4, .9, 1, .2], [-2.4, 1, .95, .32], [2, 1.1, .6, .25], [7, .6, .36, .2], [10, .2, .2, .2, '#dfe2e0']], B, 14); b.loft([[-8, .08, .05, .5], [-6.8, .46, .5, .8], [-5.2, .52, .7, 1], [-3.4, .36, .44, 1.1], [-1.4, .14, .2, 1]], '#5e5030', 12);
+  b.both([[.6, .34, -6.2], [1.6, .3, -4], [2.7, .26, -1.6], [2.7, .2, 6], [.6, .28, 6.4]], [0, .16, 0], B); for (const x of [-1.75, 1.75]) { b.duct([[-2.6, .58, .7, -.75], [1, .7, .76, -.6], [6, .7, .66, -.1]], B, x); nozzle(b, x, 0, 7.2, .72); }
+  b.both([[2.5, .24, -1.5], [7.5, .06, 2.7], [7.5, .06, 4.1], [2.5, .24, 4.7]], [0, .1, 0], B); b.both([[2.5, .4, 3.2], [2.62, 4.1, 6.3], [2.62, 4.1, 7.8], [2.5, .4, 7.3]], [.08, 0, 0], B); b.both([[2.6, .05, 6.2], [5.2, 0, 8.6], [5.2, 0, 9.6], [2.6, .05, 9]], [0, .07, 0], B); missile(b, 7.55, .05, .9); missile(b, 6, -.3, .6); missile(b, 4.4, -.4, -.5, 3.8); return skin(b, o);
+})();
+const su57 = (() => {
+  const b = new Build(), o = { body: '#8d989e', a: '#4d585f', b: '#6d7980', belly: '#aeb8bd', style: 2, size: .26 }, B = o.body;
+  b.loft([[-10.2, .04, .03, -.05, '#a9b2b6'], [-8.6, .52, .4, 0, '#a9b2b6'], [-6.8, .85, .68, .08], [-4, 1.05, .85, .16], [0, 1.3, .7, .2], [5, 1, .4, .18], [9.4, .22, .2, .15]], B, 12); b.loft([[-7.6, .08, .05, .5], [-6.4, .45, .48, .75], [-4.9, .5, .64, .88], [-3.2, .34, .4, .92], [-1.6, .1, .12, .88]], '#665226', 12);
+  b.both([[.4, .1, -8.6], [1.5, .1, -5.2], [3, .14, -2.4], [3, .14, 5.4], [.4, .2, 6]], [0, .14, 0], B); for (const x of [-1.7, 1.7]) { b.duct([[-3, .62, .55, -.42], [1, .7, .58, -.35], [6, .62, .5, 0]], B, x); nozzle(b, x, .05, 7, .66); }
+  b.both([[2.8, .14, -2.6], [7.05, .02, 2.8], [7.05, .02, 4], [2.8, .14, 5]], [0, .1, 0], B); b.both([[2.7, .4, 4], [3.6, 2.2, 5.9], [3.68, 2.2, 7], [2.8, .4, 7]], [.07, .02, 0], B); b.both([[2.8, .08, 5.2], [5.3, .04, 7.6], [5.3, .04, 8.6], [2.8, .08, 8.4]], [0, .07, 0], B); return skin(b, o);
+})();
+const bearGeo = (() => { // Tu-95: swept wings and four big propellers
+  const b = new Build(), o = { body: '#b4babe', a: '#a5acb1', belly: '#c6cbcd', style: 1, size: .12 }, B = o.body, D = '#4c565c', w = x => -4.6 + (x - 1.4) * .62;
+  b.loft([[-24.5, .1, .1, -.1, '#7d868b'], [-23.4, 1, 1, -.1, '#51656f'], [-21.5, 1.4, 1.45, 0], [-14, 1.5, 1.55, .05], [10, 1.45, 1.5, .1], [18, 1, 1.1, .5], [23, .5, .6, .8, '#51656f'], [24, .2, .2, .8]], B, 14); b.loft([[-22.2, .3, .1, 1.1], [-20.8, .8, .45, 1.25], [-19.2, .5, .3, 1.4]], '#33434b', 8);
+  b.both([[1.2, .5, -5.4], [13, .3, 2.4], [13, .3, 6.6], [6, .4, 3.6], [1.2, .5, 2.4]], [0, .3, 0], B); b.both([[13, .3, 2.4], [25, 0, 10.4], [25, 0, 12.2], [13, .3, 6.6]], [0, .2, 0], B);
+  for (const x of [-13.4, -6.2, 6.2, 13.4]) { const z = w(Math.abs(x)); b.loft([[z - 5.6, .1, .1, -.1, '#8d9499'], [z - 4.8, .5, .5, -.1], [z - 3, .8, .85, -.2], [z + 2, .85, .95, -.25], [z + 6.5, .3, .35, .1]], B, 10, x); for (let q = 0; q < 2; q++) for (let i = 0; i < 4; i++) { const a = i * 1.5708 + q * .785, c = Math.cos(a), s = Math.sin(a), zz = z - 4.9 + q * .8; b.slab([[x + c * .4 - s * .16, -.1 + s * .4 + c * .16, zz], [x + c * 2.9 - s * .22, -.1 + s * 2.9 + c * .22, zz], [x + c * 2.9 + s * .22, -.1 + s * 2.9 - c * .22, zz], [x + c * .4 + s * .16, -.1 + s * .4 - c * .16, zz]], [0, 0, .06], D); } }
+  b.slab([[0, 1.4, 12], [0, 8.4, 19], [0, 8.4, 22], [0, 1.2, 21]], [.2, 0, 0], B); b.slab([[0, 7, 17.6], [0, 8.4, 19], [0, 8.4, 22], [0, 7, 21.8]], [.23, 0, 0], '#9c2f2b'); b.both([[.6, 1.2, 15], [7.4, 1.5, 19.6], [7.4, 1.5, 21.4], [.6, 1.2, 20]], [0, .14, 0], B); return skin(b, o);
+})();
+const bossGeo = (() => { // Tu-160: white swing-wing bomber
+  const b = new Build(), o = { body: '#e4e8ea', a: '#d6dbde', belly: '#c3cacf', style: 1, size: .1 }, B = o.body, G2 = '#aab2b7';
+  b.loft([[-29, .05, .05, -1, '#3a4247'], [-27.6, .35, .35, -.9, '#c2c9cd'], [-24, 1.15, 1.15, -.5], [-19, 1.6, 1.65, 0], [-10, 2.1, 1.8, .2], [2, 2.6, 1.6, .2], [13, 1.7, 1.4, .5], [25, .3, .4, 1.1]], B, 16); b.loft([[-23.6, .3, .1, .7], [-22, .95, .5, .95], [-20, .9, .45, 1.3], [-18.5, .3, .15, 1.6]], '#28343b', 10);
+  b.both([[1.2, .3, -19], [4.4, .25, -9], [8.8, .2, -1.4], [8.8, .2, 9], [1.2, .3, 11]], [0, .4, 0], B); b.both([[8, .25, -2.2], [25, 0, 8.4], [25, 0, 10.9], [8, .25, 6.6]], [0, .26, 0], B);
+  for (const x of [-5.3, 5.3]) { b.duct([[-2, 2.2, 1, -1.6], [6, 2.3, 1.15, -1.6], [13, 2.2, 1, -1.4]], G2, x); for (const q of [-1.25, 1.25]) nozzle(b, x + q, -1.4, 13.6, 1.02); }
+  b.slab([[0, 1.4, 12], [0, 4.4, 16.8], [0, 10, 22], [0, 10, 25.6], [0, 1.4, 25]], [.3, 0, 0], B); b.both([[.2, 4.6, 17], [7, 4.8, 22.6], [7, 4.8, 24.8], [.2, 4.6, 24]], [0, .18, 0], B); b.loft([[14, .1, .1, -1.6, '#ff3a1c'], [15, .5, .5, -1.8, '#3a1c22'], [16.6, .5, .5, -1.8, '#ff4fa3'], [17, .3, .3, -1.8, '#ff4fa3']], '#3a1c22', 10); return skin(b, o);
+})();
+const linerGeos = [['#1d5796', '#e9a23b'], ['#a8242d', '#39434b'], ['#0e7c76', '#f1c24d']].map(([A, C]) => { // twin-engine airliner in made-up airline colours
+  const b = new Build(), B = '#f4f5f3', D = '#27323a', w = [[1.6, -.9, -5.2], [5.6, -.75, -1.8], [17.2, .5, 5], [17.2, .5, 6.4], [6, -.75, 2.6], [1.6, -.9, 2.9]];
+  b.loft([[-19.2, .2, .25, -.6], [-18.3, .95, .95, -.4], [-16.6, 1.6, 1.65, -.1], [-14, 1.95, 2.02, .05], [8.5, 1.95, 2.02, .05, B], [14, 1.25, 1.4, .65, A], [19, .28, .35, 1.35, '#6b747a']], B, 18); for (const s of [-1, 1]) { b.slab([[s * .15, 1, -17.5], [s * 1.05, .75, -17.1], [s * 1.25, 1.1, -16.2], [s * .15, 1.55, -16.5]], [0, .06, .04], D); for (let z = -13.2; z < 9; z += .82) b.slab([[s * 1.93, .35, z], [s * 1.93, .35, z + .4], [s * 1.86, .85, z + .4], [s * 1.86, .85, z]], [s * .05, 0, 0], D); b.slab([[s * 1.95, -.35, -15], [s * 1.95, -.35, 9], [s * 1.98, -.05, 9], [s * 1.98, -.05, -15]], [s * .03, 0, 0], C); for (const z of [-14.4, 9.4]) b.slab([[s * 1.95, -.6, z], [s * 1.95, -.6, z + .8], [s * 1.8, 1.1, z + .8], [s * 1.8, 1.1, z]], [s * .04, 0, 0], '#c9ced0'); }
+  b.both(w, [0, .22, 0], '#cfd4d6'); b.both([[17.1, .5, 5], [17.8, 2.4, 6.4], [17.8, 2.4, 7.2], [17.1, .5, 6.4]], [.07, 0, 0], A); b.duct([[-6, 1.5, .5, -1.4], [4, 1.5, .5, -1.4]], '#dfe3e4');
+  for (const x of [-5.9, 5.9]) { b.loft([[-5.9, .95, .95, -2.1, '#dfe3e4'], [-5.4, 1.1, 1.1, -2.1, A], [-3, 1.12, 1.12, -2.1, A], [-.9, .75, .75, -2, '#6b747a'], [.2, .35, .35, -2, '#3c4246']], A, 14, x); b.loft([[-6, .05, .05, -2.1, '#8a9397'], [-5.3, .92, .92, -2.1, D]], D, 12, x); b.slab([[x, -1.2, -4.4], [x, -.8, -1.6], [x, -.8, 1], [x, -1.6, -.8]], [.12, 0, 0], '#cfd4d6'); }
+  b.slab([[0, 1.9, 9.6], [0, 7.6, 15.6], [0, 7.6, 18.2], [0, 1.4, 17.4]], [.18, 0, 0], A); b.slab([[0, 4.2, 12.02], [0, 5.2, 13.07], [0, 5.2, 17.85], [0, 4.2, 17.72]], [.2, 0, 0], C); b.both([[.5, 1.2, 14.2], [6.4, 1.6, 17.6], [6.4, 1.6, 18.8], [.5, 1.2, 17.6]], [0, .12, 0], '#cfd4d6'); return b.done();
+});
+const FOES = { 'MiG-21': { geo: mig21, sc: 2.2, z: 7.4 }, 'MiG-29': { geo: mig29, sc: 1.95, z: 7 }, 'Su-35': { geo: su35, sc: 1.7, z: 8.4 }, 'Su-57': { geo: su57, sc: 1.75, z: 8 } };
+const JETS = [
+  { name: 'F/A-18E Super Hornet', text: 'Balanced, four flares', need: 0, hull: 100, flares: 4, turn: 1, speed: 1, rate: 13, ...hornet },
+  { name: 'A-10C Thunderbolt II', text: 'Tough hull, six flares, heavy in turns', need: 10000, hull: 150, flares: 6, turn: .84, speed: .95, rate: 15, ...warthog },
+  { name: 'F-16C Fighting Falcon', text: 'Fast and nimble, thin hull', need: 30000, hull: 80, flares: 4, turn: 1.22, speed: 1.12, rate: 19, ...falcon },
+  { name: 'F-14D Tomcat', text: 'Fast, strong hull, five flares', need: 45000, hull: 115, flares: 5, turn: 1.04, speed: 1.12, rate: 15, ...tomcat },
+  { name: 'F-22A Raptor', text: 'The best all-rounder', need: 60000, hull: 110, flares: 5, turn: 1.25, speed: 1.15, rate: 18, ...raptor },
+];
 const samGeo = (() => {
   const b = new Build(), B = '#5e5340', D = '#2c2622';
   b.box(0, 2.2, 0, 3, .9, 6, B).box(0, 3.9, -4.4, 2.6, 1.3, 1.4, B); b.box(0, 4.1, -5.9, 2.2, .7, .15, '#ff9a5c');
@@ -279,7 +366,7 @@ const depGeos = [(() => { // fuel tanks
   const b = new Build(); b.box(0, 2, 0, 6, 2, 5, '#7a6a72').box(0, 4.6, 0, 3, .7, 3, '#5b4a55'); b.box(0, 7, 0, .6, 2.4, .6, '#e8ddd0'); for (let i = 0; i < 12; i++) { const a = i * .5236, c = a + .5236, q = (t, r, z) => [Math.cos(t) * r, 11 + Math.sin(t) * r, z]; b.tri(q(a, 5, -2.4), q(c, 5, -2.4), [0, 11, 0], i % 3 ? '#e8ddd0' : '#ff3a1c'); } b.box(-4.6, 4.4, 3, .3, 3, .3, '#ff3a1c'); return b.done();
 })()];
 const allyGeo = (() => { // the transport you protect
-  const b = new Build(), B = '#f3e9da', D = '#3c6f78', A = '#5fe3d6'; b.loft([[-13, .2, .2, .2, D], [-11, 1.7, 1.5, .4], [-7, 2.7, 2.6, .6], [5, 2.7, 2.6, .6], [12, 1.1, 1.2, 1.6], [15, .3, .4, 2.2]], B, 12); b.loft([[-11.8, .4, .2, 1.3], [-10.2, 1.1, .6, 1.8], [-8.4, .8, .4, 2.5]], '#2a4a55', 8);
+  const b = new Build(), B = '#949da2', D = '#4a5359', A = '#7f898f'; b.loft([[-13, .2, .2, .2, D], [-11, 1.7, 1.5, .4], [-7, 2.7, 2.6, .6], [5, 2.7, 2.6, .6], [12, 1.1, 1.2, 1.6], [15, .3, .4, 2.2]], B, 12); b.loft([[-11.8, .4, .2, 1.3], [-10.2, 1.1, .6, 1.8], [-8.4, .8, .4, 2.5]], '#2a4a55', 8);
   b.both([[2.2, 2.4, -3], [19, 2, 1.4], [19, 2, 4], [2.2, 2.4, 4]], [0, .3, 0], B, D); b.both([[16, 2.05, .6], [19.3, 1.98, 1.4], [19.3, 1.98, 4], [16, 2.05, 4]], [0, .36, 0], A); b.both([[.5, 7.4, 11], [6.5, 7.6, 13.5], [6.5, 7.6, 15.5], [.5, 7.4, 15]], [0, .2, 0], B); b.slab([[0, 2.6, 8], [0, 7.6, 12], [0, 7.6, 15.4], [0, 2.4, 14.5]], [.3, 0, 0], A);
   for (const x of [-12, -6.5, 6.5, 12]) b.loft([[-3, .8, .8, 1.1, D], [-2.6, 1, 1, 1.1], [2.4, .7, .7, 1.1]], D, 8, x); return b.done();
 })();
@@ -583,10 +670,10 @@ class Beam { // a glowing line between two points
 }
 const mine2 = [new Beam(0x37d9ff), new Beam(0x37d9ff)], bossBeam = new Beam(0xff2f8a);
 const TR = 160, tracer = new T.InstancedMesh(new T.BoxGeometry(.4, .4, 11), new T.MeshBasicMaterial({ color: 0xffffff }), TR); tracer.frustumCulled = false; scene.add(tracer);
-let foes = [], rockets = [], shots = [], flares = [], orbs = [], pool = { jet: [], sam: [], boss: [], rk: [], dep: [], bmb: [] };
-const make = (k, g, sc) => { let m = pool[k].pop(); if (!m) { m = new T.Mesh(g, paint); m.rotation.order = 'YXZ'; m.castShadow = true; m.receiveShadow = true; if (k === 'jet' || k === 'boss' || k === 'bmb') m.add(new T.Mesh(k === 'jet' ? foeTrim : bossTrim, pink)); m.scale.setScalar(sc); scene.add(m); } m.visible = true; return m; };
+let foes = [], rockets = [], shots = [], flares = [], orbs = [], pool = { jet: [], sam: [], boss: [], rk: [], dep: [], bmb: [], air: [] };
+const make = (k, g, sc) => { let m = pool[k].pop(); if (!m) { m = new T.Mesh(g, paint); m.rotation.order = 'YXZ'; m.castShadow = true; m.receiveShadow = true; scene.add(m); } m.geometry = g; m.scale.setScalar(sc); m.visible = true; return m; };
 const free = (k, m) => { m.visible = false; pool[k].push(m); };
-const SCALE = { jet: 1.9, sam: 1.35, boss: 1.35, dep: 1.7, bmb: .85 };
+const SCALE = { jet: 1.9, sam: 1.35, boss: 1.15, dep: 1.7, bmb: .95 };
 const ally = new T.Mesh(allyGeo, paint); ally.rotation.order = 'YXZ'; ally.castShadow = ally.receiveShadow = true; ally.visible = false; ally.scale.setScalar(1.25); scene.add(ally);
 const gateNext = new T.MeshBasicMaterial({ color: 0xffd36b }), gateLater = new T.MeshBasicMaterial({ color: 0xc98a3a }), gateMesh = Array.from({ length: 12 }, () => { const m = new T.Mesh(ringGeo, gateLater); m.visible = false; m.rotation.order = 'YXZ'; scene.add(m); return m; });
 const JHP = 7, JHP2 = 38, BHP = 100;
@@ -613,25 +700,26 @@ function buy(k) {
 
 /* ---------- rounds ---------- */
 const NUM = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight'];
+const VFOE = ['MiG-21', 'MiG-29', 'MiG-21', 'MiG-21', 'MiG-29', 'Su-35', 'Su-35', 'Su-35', 'MiG-29', 'Su-57'], SFOE = ['MiG-29', 'MiG-21', 'MiG-29', 'Su-57', 'Su-35', 'Su-35', 'Su-35', 'Su-57', 'MiG-29', 'Su-57'], BOSS = 'Tu-160 Blackjack';
 const VALLEY = [ // rounds 1 to 10: type, jets, region, sky, weather
   ['fight', 1, 0, 0], ['fight', 2, 0, 1], ['race', 0, 1, 5], ['fight', 3, 1, 6, 'sand'], ['fight', 3, 0, 4], ['strike', 2, 2, 7], ['escort', 3, 2, 8, 'snow'], ['fight', 5, 3, 9], ['race', 2, 3, 10, 'rain'], ['fight', 4, 0, 4]];
 const SKY = [ // rounds 11 to 20, then round again with more enemies
   ['fight', 2, 0, 2], ['defend', 1, 1, 5], ['fight', 3, 1, 6, 'sand'], ['strike', 2, 2, 7], ['fight', 2, 0, 4], ['escort', 3, 3, 9], ['fight', 4, 3, 10, 'rain'], ['defend', 2, 2, 8, 'snow'], ['race', 0, 0, 3], ['fight', 3, 0, 4]];
 function plan(n) {
   const air = n > 10 ? 1 : 0, lap = air ? Math.floor((n - 11) / 10) : 0, [type, jets, reg, sky, wx] = air ? SKY[(n - 11) % 10] : VALLEY[n - 1], boss = n % 5 === 0;
-  return { type, air, boss, jets: type === 'race' ? jets : Math.min(6, jets + lap), reg, sky, wx, lap, sam: (n === 4 || n > 5 && type !== 'race') && !(air && n < 13), plasma: n >= 3, gates: type === 'race' ? 12 : 0, need: type === 'race' ? (air ? 12 : 8) : type === 'strike' ? (air ? 4 : 5) : 0, bombers: type === 'defend' ? 3 + (n > 12 ? 1 : 0) + lap : 0 };
+  return { foe: air ? SFOE[(n - 11) % 10] : VFOE[n - 1], type, air, boss, jets: type === 'race' ? jets : Math.min(6, jets + lap), reg, sky, wx, lap, sam: (n === 4 || n > 5 && type !== 'race') && !(air && n < 13), plasma: n >= 3, gates: type === 'race' ? 12 : 0, need: type === 'race' ? (air ? 12 : 8) : type === 'strike' ? (air ? 4 : 5) : 0, bombers: type === 'defend' ? 3 + (n > 12 ? 1 : 0) + lap : 0 };
 }
-const jetsText = (p, n) => p.jets ? `${NUM[p.jets]} enemy jet${p.jets > 1 ? 's' : ''}` : '';
+const jetsText = (p, n) => p.jets ? `${NUM[p.jets]} ${p.foe} jet${p.jets > 1 ? 's' : ''}` : '';
 function brief(n) { // one line on where you are and what to do
   const p = plan(n), at = [REGIONS[p.reg].name, { sand: 'sandstorm', snow: 'blizzard', rain: 'thunderstorm' }[p.wx]].filter(Boolean).join(' ');
-  const what = { race: p.air ? 'Night race. Fly through all 12 gates before time runs out' : `Canyon race. Fly through ${p.need} of 12 gates`, strike: `Base strike. Destroy ${p.need} targets`, escort: `Escort. Protect the transport from ${jetsText(p).toLowerCase()}`, defend: `Defend the city. Stop ${NUM[p.bombers].toLowerCase()} bombers` }[p.type]
-    || `${p.air ? 'Dogfight. ' : ''}${jetsText(p)}${p.boss ? ' and the Dreadnought' : n === 11 ? ' in the open sky' : p.sam && !p.air ? ', launchers on the ground' : ''}`;
+  const what = { race: p.air ? 'Night race. Fly through all 12 gates before time runs out' : `Canyon race. Fly through ${p.need} of 12 gates`, strike: `Base strike. Destroy ${p.need} targets`, escort: `Escort. Protect the C-17 from ${NUM[p.jets].toLowerCase()} ${p.foe} jets`, defend: `Defend the city. Stop ${NUM[p.bombers].toLowerCase()} Tu-95 bombers` }[p.type]
+    || `${p.air ? 'Dogfight. ' : ''}${jetsText(p)}${p.boss ? ' and a Tu-160 bomber' : n === 11 ? ' in the open sky' : p.sam && !p.air ? ', launchers on the ground' : ''}`;
   return at ? `${at}. ${what}` : what;
 }
 // seconds to beat for the Fast medal
 const par = n => { const p = plan(n); return p.type === 'race' ? (p.air ? 55 : 28) : p.type === 'strike' ? (p.air ? 80 : 32) : p.type === 'defend' ? 45 + 12 * p.bombers : p.type === 'escort' ? 12 + 13 * p.jets : p.air ? 14 + 15 * p.jets + (p.boss ? 60 : 0) : 8 + 9 * p.jets + (p.boss ? 40 : 0); };
 function startRound(n) {
-  clear(); const p = G.plan = plan(n); Object.assign(G, { round: n, phase: 'intro', pt: 0, queue: p.jets, bossDue: p.boss, next: 0, sam: 5, fl: G.jet.flares, ms: G.jet.msl, sh: G.jet.shield, lz: 0, lc: 0, slow: 0, roll: 0, rollCd: 0, boost: 0, rt: 0, shot: 0, hits: 0, hurtR: 0, have: 0, gi: 0, gates: [], ally: null, city: 100, bq: p.bombers, bt: 0, dn: 0, ds: 0, clock: p.type === 'race' && p.air ? 100 : 0, medals: null, nj: 0 });
+  clear(); const p = G.plan = plan(n); Object.assign(G, { round: n, phase: 'intro', pt: 0, queue: p.jets, bossDue: p.boss, next: 0, sam: 5, fl: G.jet.flares, ms: G.jet.msl, sh: G.jet.shield, lz: 0, lc: 0, slow: 0, roll: 0, rollCd: 0, boost: 0, rt: 0, shot: 0, hits: 0, hurtR: 0, have: 0, gi: 0, gates: [], ally: null, city: 100, bq: p.bombers, bt: 0, dn: 0, ds: 0, clock: p.type === 'race' && p.air ? 100 : 0, ln: [], lnT: n === 1 ? 1.5 : R(6, 3), lnN: n, lw: '', medals: null, nj: 0 });
   time = p.sky; setWorld(p.air, p.reg); setWeather(p.wx); light(1); bakeSky(); save.reach = Math.max(save.reach, n); store();
   if (p.type === 'race') {
     if (p.air) { Object.assign(P, { x: 0, y: 220, s: -1800, yaw: 0, pitch: 0, yr: 0 }); camYaw = 0; }
@@ -671,6 +759,47 @@ function allyStep(dt) {
   if (a.hp < 45) smoke.add(a.p, v2.copy(a.v).multiplyScalar(.6), 1, 3, 14, DK, .5, 1);
 }
 function strikeAlly(n) { const a = G.ally; if (!a || a.hp <= 0 || G.phase !== 'fight') return; a.hp -= n; if (a.hp <= 0) { a.hp = 0; ally.visible = false; boom(a.p, 2.4, world ? 0 : -P.vs * .7); hiss(1.6, 1300, .9, 50); } }
+/* ---------- airliners: fly round them, never hit them ---------- */
+const LSC = 1.3, BALLS = []; for (let z = -17; z <= 17; z += 4.25) BALLS.push([0, 0, z, 2.6]); for (const x of [4.5, 8, 11.5, 15.5]) for (const q of [-1, 1]) BALLS.push([q * x, -.5, -4 + x * .55, 1.9]);
+const L1 = V(), CIV = '#a8d4ff', rel = V();
+function nearLiner(a, o, d, L, pad) { // does this line, or point when L is 0, touch the plane
+  const x = o.x - a.p.x, y = o.y - a.p.y, z = o.z - a.p.z, m = clamp(-(x * d.x + y * d.y + z * d.z), 0, L); if (Math.hypot(x + d.x * m, y + d.y * m, z + d.z * m) > 27 + pad) return false;
+  const c = Math.cos(a.yaw), s = Math.sin(a.yaw); for (const q of BALLS) if (near2(o, d, L, L1.set(a.p.x + (q[0] * c - q[2] * s) * LSC, a.p.y + q[1] * LSC, a.p.z + (q[0] * s + q[2] * c) * LSC)) < q[3] * LSC + pad) return true; return false;
+}
+function hitLiner(a, n, bump) {
+  if (G.phase !== 'fight' || G.dead || a.hp <= 0) return; a.hp -= n; a.hurt = 1; if (a.hp <= 0) { say('', '', 0); endRound(false, bump ? 'You flew into an airliner. It is limping home' : 'You hit an airliner. It is limping home'); return; }
+  if (a.wt <= 0) { a.wt = .7; G.score = Math.max(0, G.score - 150); G.chain = 0; $('msg').textContent = ''; say('Hold fire', 'Airliner \u2212150', 1.6); tone(240, .35, .22, 150, 'square'); }
+}
+function addLiner() {
+  const a = { p: V(), v: V(), hp: 14, wt: 0, t: 0, tr: 0, yaw: 0, m: make('air', linerGeos[G.lnN++ % 3], LSC) };
+  if (world) { const q = P.yaw + R(1.9, -1.9), h = q + Math.PI + R(.35, -.35), hi = G.ally ? 405 : R(390, 270); a.p.set(Math.sin(q) * 2350, hi, -Math.cos(q) * 2350); a.yaw = h; a.sp = 105; }
+  else { a.back = G.round > 7 && Math.random() < .35; a.s = P.s + (a.back ? 1900 : 1300); a.u = R(18, -18); a.y = G.ally ? 124 : R(112, 92); a.sp = a.back ? -70 : 84; a.p.set(C(a.s) + a.u, a.y, -a.s); a.yaw = Math.atan(slope(a.s)) + (a.back ? Math.PI : 0); }
+  G.ln.push(a); if (!(save.tip & 4)) { save.tip |= 4; store(); say('Airliner ahead', 'Fly around it and hold your fire', 3.6); }
+}
+function linerStep(dt) {
+  G.lw = ''; if (G.noair) return; const on = G.phase === 'fight' && !G.dead;
+  if (on && G.ln.length < (world ? 2 : 1) && (G.lnT -= dt) <= 0) { G.lnT = world ? R(16, 9) : R(13, 7); addLiner(); }
+  for (const a of G.ln) {
+    a.t += dt; a.wt -= dt; const low = a.hp <= 0, ox = a.p.x, oy = a.p.y, oz = a.p.z; let bank = 0;
+    if (world) { a.p.x += Math.sin(a.yaw) * a.sp * dt; a.p.z -= Math.cos(a.yaw) * a.sp * dt; if (low) a.p.y += 9 * dt; if (a.t > 8 && Math.hypot(a.p.x, a.p.z) > 2400) a.out = 1; }
+    else {
+      a.s += (low ? P.vs * .75 + 70 : a.sp) * dt; let w = a.u; if (low) a.y += 26 * dt; // climbs away when it has been hit
+      else for (const c of chunks) for (const q of c.pillars) { const e = (q.s - a.s) * (a.back ? -1 : 1); if (e > -30 && e < 330 && q.h > a.y - 14) { const k = q.x - C(q.s); w = -Math.sign(k) * Math.max(0, 48 - Math.abs(k)); } }
+      const m = clamp((w - (a.o === undefined ? a.u : a.o)) * ease(.9, dt), -26 * dt, 26 * dt); if (a.o === undefined) a.o = a.u; a.o += m; bank = clamp(-m / dt / 70, -.3, .3) * (a.back ? -1 : 1);
+      a.p.set(C(a.s) + a.o, a.y, -a.s); const y = Math.atan(slope(a.s)); a.yaw = a.back ? y + Math.PI : y; if (a.s < P.s - 90 || a.s > P.s + 2300) a.out = 1;
+    }
+    a.v.set(a.p.x - ox, a.p.y - oy, a.p.z - oz).multiplyScalar(1 / dt); a.m.position.copy(a.p); a.m.rotation.set(low ? .12 : 0, -a.yaw, bank);
+    if (a.out) { if (!a.hurt && on) points(200, 'Airliner safe'); continue; }
+    if ((a.tr += dt) > .07) { a.tr = 0; for (const x of [-7.7, 7.7]) { v1.set(x, -2.6, 2).applyEuler(a.m.rotation).add(a.p); smoke.add(v1, v2.copy(a.v).multiplyScalar(.12), low ? 1.6 : 1, 1.1, low ? 9 : 2.6, low ? DK : WHITE, low ? .5 : .28, 1); } }
+    const bl = (a.t * .9) % 1 < .12; for (const [x, c] of [[-23, [1, .12, .1]], [23, [.15, 1, .3]]]) { v1.set(x, .8, 8).applyEuler(a.m.rotation).add(a.p); glow.add(v1, a.v, .03, bl ? 5 : 2.4, 1, bl ? WHITE : c, .9); }
+    if (low || !on) continue;
+    v1.copy(a.p).sub(pos); const d = v1.length(); rel.set(P.vx, P.vy, -P.vs).sub(a.v); const t = clamp(v1.dot(rel) / Math.max(1, rel.lengthSq()), 0, 3.4), cl = v2.copy(v1).addScaledVector(rel, -t).length();
+    if (cl < 38 && d > 20 && t > 0) { G.lw = 'Airliner, steer clear'; if ((G.lb = (G.lb || 0) - dt) <= 0) { G.lb = .5; tone(620, .12, .12, 620, 'square'); } } else if (!G.lw && d < 1000 && nearLiner(a, pos, fwd, 1000, 5)) G.lw = 'Airliner, hold fire';
+    if (P.safe <= 0 && nearLiner(a, pos, fwd, 0, 3.2)) { P.safe = 1.3; P.push = (Math.sign(P.x - a.p.x) || 1) * 90; boom(pos, .5, -P.vs); hurt(45, 'You flew into an airliner.'); hitLiner(a, 9, 1); }
+    for (const f of foes) if (f.k === 'jet' || f.k === 'boss') { const e = f.p.distanceTo(a.p); if (e < 62 && Math.abs(f.p.y - a.p.y) < 26) { const k = (f.p.y < a.p.y ? -1 : 1) * 55 * dt; if (world) f.p.y += k; else f.y += k; } } // enemies keep clear of it too
+  }
+  for (const a of G.ln) if (a.out) free('air', a.m); G.ln = G.ln.filter(a => !a.out);
+}
 const RANKS = ['Fast', 'Untouched', 'Sharp'];
 function judge() { // up to three medals for the round
   const p = G.plan, q = par(G.round), acc = G.shot ? Math.min(1, G.hits / G.shot) : 1, race = p.type === 'race', sharp = race ? (p.air ? G.clock >= 60 : G.have === 12) : acc >= .3;
@@ -692,12 +821,13 @@ function rounds(dt, df) {
     if (p.type === 'strike') { if (world) while (G.dn < 6) spawn('dep'); else { G.ds = Math.max(G.ds, P.s + 700); while (G.dn < 14 && G.ds < P.s + 1700) { spawn('dep'); G.ds += 430; } } if (G.have >= p.need) endRound(true); else if (!world && G.dn >= 14 && !alive('dep')) endRound(false, 'Too many targets got past you'); }
     else if (p.type === 'race') { if (G.have >= 12 || G.gi >= 12 && G.have >= p.need) endRound(true); else if (G.gi >= 12) endRound(false, `You needed ${p.need} gates`); else if (p.air && (G.clock -= dt) <= 0) endRound(false, 'Out of time'); }
     else if (p.type === 'defend') { if (G.bq && (G.bt -= dt) <= 0) { G.bq--; G.bt = 9 * df.gap; spawn('bmb'); } if (G.city <= 0) endRound(false, 'The city was lost'); else if (!G.bq && !alive('bmb')) endRound(true); }
-    else if (p.type === 'escort' && G.ally.hp <= 0) endRound(false, 'The transport was shot down');
+    else if (p.type === 'escort' && G.ally.hp <= 0) endRound(false, 'The C-17 was shot down');
     else if (!left()) endRound(true);
   } else { P.safe = Math.max(P.safe, .5); if (G.pt > 2.6) { const ok = G.phase === 'clear'; G.paused = true; inp.fire = false; inp.drag = null; for (const b of mine2) b.off(); shopFrom = ok ? 'round' : 'failed'; G.hull = Math.min(G.jet.hull, G.hull + 35); shop(); show('shop'); if (eng) eng.gain.value = 0; } }
 }
 function nextRound() { dress(); if (gy.live) { pickAngle(); level(); } inp.mouse = inp.drag = null; inp.keys = {}; G.paused = false; P.safe = 2; startRound(G.round + (shopFrom === 'failed' ? 0 : 1)); show('play'); }
 
+const foeType = () => { const name = G.plan.foe, t = FOES[name]; return { name, sc: t.sc, tz: t.z * t.sc, m: make('jet', t.geo, t.sc) }; };
 function spawn(k) {
   const s = P.s + (k === 'sam' ? 1500 : 820), w = W(s);
   const f = { k, s, u: R(w * .4, -w * .4), y: R(115, 45), t: 0, age: 0, v: V(), p: V(), fire: R(2.4, 1.2), ph: R(9), hit: 0 };
@@ -710,11 +840,11 @@ function spawn(k) {
     if (k === 'sam') { for (let i = 0; i < 40; i++) { a = R(6.283); d = R(1700, CITY + 200); f.p.set(Math.cos(a) * d, 0, Math.sin(a) * d); f.p.y = arenaH(f.p.x, f.p.z); if (f.p.y > 3 && f.p.y < 90) break; } f.p.y += 6; }
     Object.assign(f, { yaw: Math.atan2(P.x - f.p.x, f.p.z + P.s), pit: 0, yr: 0, st: 'chase', stT: R(2, 1), ct: 0, ev: 0, dir: 1, a: R(6.28) });
   }
-  if (k === 'jet') Object.assign(f, { hp: world ? JHP2 + (G.round - 10) * 3 : JHP + G.round * 3, r: 13, pl: R(4, 2.5), bst: 0, gap: R(290, 170), m: make('jet', foeGeo, 1.9), pts: 300 });
+  if (k === 'jet') Object.assign(f, { hp: world ? JHP2 + (G.round - 10) * 3 : JHP + G.round * 3, r: 13, pl: R(4, 2.5), bst: 0, gap: R(290, 170), ...foeType(), pts: 300 });
   if (k === 'sam') { if (!world) { f.u = (Math.random() < .5 ? -1 : 1) * w * .62; f.y = Math.max(0, H(C(s) + f.u, s)) + .3; } Object.assign(f, { hp: 6, r: 12, m: make('sam', samGeo, 1.35), pts: 200, ammo: 2, fire: .2 }); }
-  if (k === 'bmb') { const a = R(6.283); f.p.set(Math.cos(a) * 2050, 300, Math.sin(a) * 2050); Object.assign(f, { yaw: Math.atan2(-f.p.x, f.p.z), hp: 40 + G.round * 1.5, r: 20, drop: 1, m: make('bmb', bossGeo, .85), pts: 500 }); }
+  if (k === 'bmb') { const a = R(6.283); f.p.set(Math.cos(a) * 2050, 300, Math.sin(a) * 2050); Object.assign(f, { yaw: Math.atan2(-f.p.x, f.p.z), hp: 40 + G.round * 1.5, r: 20, drop: 1, m: make('bmb', bearGeo, SCALE.bmb), pts: 500 }); }
   if (k === 'jet' && G.ally) { f.hunt = G.nj++ % 3 !== 2; }
-  if (k === 'boss') Object.assign(f, { u: 0, y: 92, hp: BHP + G.round * 26, r: 24, gap: 270, lz: 'wait', lt: 4, tx: 0, ty: 0, m: make('boss', bossGeo, 1.35), pts: 2000 });
+  if (k === 'boss') Object.assign(f, { u: 0, y: 92, hp: BHP + G.round * 26, r: 24, gap: 270, lz: 'wait', lt: 4, tx: 0, ty: 0, m: make('boss', bossGeo, SCALE.boss), pts: 2000 });
   f.max = f.hp; foes.push(f); return f;
 }
 function launch(p, rear, carry = 0) {
@@ -755,13 +885,13 @@ function hurt(d, why) {
 function points(n, what) { const x = 1 + Math.min(G.chain, 6) * .5; G.score += Math.round(n * x); if (what) say('', `${what} +${Math.round(n * x)}`, 1.1); }
 function kill(f) {
   f.dead = 1; earn({ jet: 40, sam: 25, boss: 300, dep: 30, bmb: 60 }[f.k]); charge({ jet: .22, sam: .12, boss: 1, dep: .12, bmb: .25 }[f.k]); if (f.k === 'dep') G.have++; boom(f.p, f.k === 'boss' ? 3 : f.k === 'bmb' || f.k === 'dep' ? 2 : 1.2, f.k === 'sam' || f.k === 'dep' ? 0 : -P.vs * .6); hiss(f.k === 'boss' ? 2 : .9, 1200, .8, 60); G.kills++; G.chainT = 7;
-  points(f.pts, { jet: 'Jet down', sam: 'Launcher destroyed', boss: 'Dreadnought destroyed', dep: 'Target destroyed', bmb: 'Bomber down' }[f.k]); G.chain++; G.shake += f.k === 'boss' ? .8 : .15; if (f.k === 'boss') { G.hull = Math.min(G.jet.hull, G.hull + 35); }
+  points(f.pts, { jet: `${f.name} down`, sam: 'Launcher destroyed', boss: 'Tu-160 destroyed', dep: 'Target destroyed', bmb: 'Tu-95 down' }[f.k]); G.chain++; G.shake += f.k === 'boss' ? .8 : .15; if (f.k === 'boss') { G.hull = Math.min(G.jet.hull, G.hull + 35); }
 }
 let msgT = 0;
 function say(big, small, t = 2) { if (!big && msgT > 1.3 && $('msg').firstChild?.nodeName === 'B') return; $('msg').textContent = ''; if (big) { const b = document.createElement('b'); b.textContent = big; $('msg').append(b); } $('msg').append(small || ''); msgT = t; }
 
 /* ---------- a flight ---------- */
-function clear() { for (const f of foes) free(f.k, f.m); for (const r of rockets) free('rk', r.m); foes = []; rockets = []; shots = []; flares = []; orbs = []; for (const b of [...mine2, bossBeam]) b.off(); bubble.material.opacity = 0; ally.visible = false; for (const m of gateMesh) m.visible = false; G.ally = null; G.gates = []; }
+function clear() { for (const f of foes) free(f.k, f.m); for (const r of rockets) free('rk', r.m); foes = []; rockets = []; shots = []; flares = []; orbs = []; for (const b of [...mine2, bossBeam]) b.off(); bubble.material.opacity = 0; ally.visible = false; for (const m of gateMesh) m.visible = false; G.ally = null; G.gates = []; for (const a of G.ln || []) free('air', a.m); G.ln = []; }
 function begin() {
   clear(); setWorld(0); inp.mouse = inp.drag = null; const j = dress(); Object.assign(P, { s: 0, x: C(0), y: 62, yaw: 0, pitch: 0, roll: 0, yr: 0, v: 150, push: 0, safe: 3, vx: 0, vy: 0, vs: 150 });
   Object.assign(G, { on: true, paused: false, attract: false, dead: 0, hull: j.hull, flT: 0, flCd: 0, msT: 0, msCd: 0, lz: 0, lc: 0, lg: 0, sm: 0, slow: 0, roll: 0, rollCd: 0, rdir: 1, boost: 0, mc: 0, shT: 9, bub: 0, score: 0, cash: 0, kills: 0, decoy: 0, rings: 0, chain: 0, chainT: 0, dist: 0, tail: 0, shake: 0, flash: 0, gun: 0, side: 1, lock: 0, tgt: null, radar: 0, beep: 0, t: 0, low: 0, why: '', w: null });
@@ -816,8 +946,8 @@ function step(dt) {
   for (const c of chunks) if (c.ring.visible) c.ring.rotation.z += dt;
   /* jet mesh */
   ship.position.copy(pos); body.rotation.set(P.pitch, -P.yaw, P.roll - (G.on && G.roll > 0 ? G.rdir * 6.2832 * smooth(1 - G.roll / ROLL, 0, 1) : 0));
-  flames.forEach((f, i) => { f.scale.set(1, 1, R(1.25, .8) * (P.v / 150)); f.position.x = save.jet === 2 && 0 ? 0 : (i ? .72 : -.72); });
-  if (!G.dead && Math.abs(P.roll) > .5) for (const x of [-6.2, 6.2]) { v1.set(x, 0, 4.5).applyEuler(body.rotation).add(pos); smoke.add(v1, v2.set(0, 0, -P.vs * .06), .45, .7, 1.4, WHITE, .35); }
+  flames.forEach((f, i) => { f.scale.set(1, 1, R(1.25, .8) * (P.v / 150)); const q = j.noz[i % j.noz.length]; f.visible = i < j.noz.length; f.position.set(q[0], q[1], q[2]); });
+  if (!G.dead && Math.abs(P.roll) > .5) for (const x of [-j.tip, j.tip]) { v1.set(x, 0, 4.5).applyEuler(body.rotation).add(pos); smoke.add(v1, v2.set(0, 0, -P.vs * .06), .45, .7, 1.4, WHITE, .35); }
   const sg = Math.max(0, H(P.x, P.s)); shade.position.set(P.x, sg + .7, -P.s); shade.rotation.set(0, -P.yaw, 0); shade.scale.setScalar(clamp(1.3 - (P.y - sg) / 260, .5, 1.3)); shade.material.opacity = (U.fS.value > .5 ? .45 : 1) * (body.visible ? clamp(.5 - (P.y - sg) / 320, .06, .5) : 0);
   if (G.on) fight(dt, j, real);
   glow.step(dt); smoke.step(dt);
@@ -837,7 +967,7 @@ function step(dt) {
 function fight(dt, j, real = dt) {
   const df = DIFF[save.diff]; G.t += dt; G.flCd -= dt; G.msCd -= dt; if (G.ms < j.msl) { G.msT += dt; if (G.msT > 5) { G.ms++; G.msT = 0; } } G.shT += dt; if (G.shT > 4 && G.sh < j.shield) G.sh = Math.min(j.shield, G.sh + 14 * dt); G.bub = Math.max(0, G.bub - dt * 1.8); bubble.material.opacity = G.bub * .8; bubble.rotation.y += dt; if (G.fl < j.flares) { G.flT += dt; if (G.flT > 6) { G.fl++; G.flT = 0; } }
   if ((G.chainT -= dt) <= 0) G.chain = 0; if (!G.dead) G.score += P.v * dt * .1;
-  rounds(dt, df); if (G.paused) return; const lv = Math.min(9, G.round), cap = Math.max(1, 1 + Math.floor(lv / 2) + df.max), hostile = rockets.filter(r => !r.mine).length, calmNow = G.phase !== 'fight', away = G.phase === 'clear' || G.phase === 'failed'; allyStep(dt);
+  rounds(dt, df); if (G.paused) return; linerStep(dt); const lv = Math.min(9, G.round), cap = Math.max(1, 1 + Math.floor(lv / 2) + df.max), hostile = rockets.filter(r => !r.mine).length, calmNow = G.phase !== 'fight', away = G.phase === 'clear' || G.phase === 'failed'; allyStep(dt);
   const high = !world && P.y > 172; G.radar = high && !G.dead ? G.radar + dt : Math.max(0, G.radar - dt * 2);
   if (G.radar > 2.2 && hostile < cap + 1 && !calmNow) { G.radar = .2; launch(v1.set(P.x + R(120, -120), P.y - 20, -P.s + 560), true); }
   if (!G.dead && P.y - Math.max(0, H(P.x, P.s)) < 15 && (world || Math.abs(P.x - C(P.s)) < W(P.s))) { G.low += dt; if (G.low > .8) { G.low = 0; points(40, 'Low pass'); } } else G.low = 0;
@@ -852,7 +982,7 @@ function fight(dt, j, real = dt) {
       const ty = f.k === 'boss' ? 90 + Math.sin(f.t * .4) * 14 : 80 + Math.sin(f.t * sp * .8 + f.ph * 2) * 34; if (f.age < stay) f.y += (ty - f.y) * ease(1.2, dt);
       f.p.set(C(f.s) + f.u, f.y, -f.s); if (f.age > dt * 1.5) f.v.copy(f.p).sub(v1).multiplyScalar(1 / dt); f.m.position.copy(f.p);
       const lat = f.v.x - slope(f.s) * Math.max(20, v); f.m.rotation.set(clamp(f.v.y / 160, -.4, .4), -Math.atan2(f.v.x, Math.max(60, -f.v.z)), clamp(-lat / 55, -1.1, 1.1));
-      if (gap < 900) { v2.set(0, 0, f.k === 'boss' ? 9 : 15).applyEuler(f.m.rotation); for (const x of f.k === 'boss' ? [-20, -11, 11, 20] : [0]) { v3.copy(f.p).add(v2); v3.x += x; glow.add(v3, v1.set(f.v.x, f.v.y, f.v.z * .9), .09, f.k === 'boss' ? 8 : 8, 2, PINK); } }
+      if (gap < 900) { v2.set(0, f.k === 'boss' ? -1.8 : 0, f.k === 'boss' ? 17 : f.tz + 1).applyEuler(f.m.rotation); for (const x of f.k === 'boss' ? [-7.6, -4.7, 4.7, 7.6] : [0]) { v3.copy(f.p).add(v2); v3.x += x; glow.add(v3, v1.set(f.v.x, f.v.y, f.v.z * .9), .09, f.k === 'boss' ? 6 : 7, 2, FIRE); } }
       f.fire -= dt; if (f.fire <= 0 && gap < 780 && gap > 150 && f.age < stay && !G.dead && !away && rockets.filter(r => !r.mine).length < cap) { f.fire = ((f.k === 'boss' ? 3.4 : R(7, 4)) * (1 - lv * .05)) * df.gap; launch(v1.copy(f.p).setY(f.p.y - 4), false, .7); }
       if (G.plan.plasma && !G.dead && G.phase === 'fight' && f.k === 'jet' && gap < 520 && gap > 90) { if (f.bst) { if ((f.bt -= dt) <= 0) { f.bst--; f.bt = .16; plasma(f, G.ally && G.ally.hp > 0 && f.hunt ? G.ally : null); } } else if ((f.pl -= dt) <= 0) { f.pl = R(5, 2.8) * df.gap * (1 - lv * .04); f.bst = 3; f.bt = 0; } }
       if (f.k === 'boss') bossLaser(f, dt, df, gap);
@@ -863,7 +993,7 @@ function fight(dt, j, real = dt) {
       if (gap < -40) f.dead = 2;
     }
     if (!f.dead && f.p.distanceTo(pos) < f.r + 5 && P.safe <= 0) { P.safe = 1; hurt(40, 'You collided with an enemy.'); if (f.k !== 'boss' && f.k !== 'bmb') kill(f); else { P.push = (Math.sign(P.x - f.p.x) || 1) * 80; } }
-    f.m.scale.setScalar(SCALE[f.k] * (f.hit > 0 ? 1.07 : 1));
+    f.m.scale.setScalar((f.sc || SCALE[f.k]) * (f.hit > 0 ? 1.07 : 1));
   }
   /* lock-on */
   let best = null, bs = .962; if (!G.dead) for (const f of foes) { v1.copy(f.p).sub(pos); const d = v1.length(); if (d > 980 || !world && f.s < P.s) continue; const c = v1.dot(fwd) / d + (f === G.tgt ? .006 : 0); if (c > bs) { bs = c; best = f; } }
@@ -885,12 +1015,13 @@ function fight(dt, j, real = dt) {
     const d = fwd.clone(), big = j.gun === 3, w = (big ? .95 : .5) + Math.random() * .25; // straight along the nose, no help
     mine2.forEach((b, i) => { const o = muzzle(i ? 3.4 : -3.4); b.set(o, o.clone().addScaledVector(d, 950), w);
       for (const f of foes) if (!f.dead && near2(o, d, 950, f.p) < f.r + (big ? 3 : 0)) { f.hp -= LASER.dmg[j.gun] * dt; f.hit = .06; if (Math.random() < .4) glow.add(f.p, rv(50).add(f.v), .3, 6, 1, [.4, .9, 1]); if (f.hp <= 0) kill(f); }
-      for (const r of rockets) if (!r.mine && near2(o, d, 950, r.p) < (big ? 13 : 9)) shotDown(r); });
+      for (const r of rockets) if (!r.mine && near2(o, d, 950, r.p) < (big ? 13 : 9)) shotDown(r); for (const a of G.ln) if (nearLiner(a, o, d, 950, big ? 1 : 0)) hitLiner(a, 9 * dt); });
     if ((G.hum = (G.hum || 0) - dt) <= 0) { G.hum = .08; tone(150, .1, .16, 140, 'sawtooth'); tone(1200, .1, .04, 1150, 'sine'); }
   } else for (const b of mine2) b.off();
   for (const b of shots) {
     b.l -= dt; if (b.k) { const d = v1.copy(b.v).normalize(); for (const r of rockets) if (!r.mine && !r.boomed && near2(b.p, d, 1000 * dt, r.p) < 8) { shotDown(r); b.l = 0; } if (b.l <= 0) continue; } const px = b.p.x, py = b.p.y, pz = b.p.z; b.p.addScaledVector(b.v, dt);
     for (const f of foes) { if (f.dead) continue; const L = b.v.length() * dt, dx = b.v.x * dt / L, dy = b.v.y * dt / L, dz = b.v.z * dt / L, ex = f.p.x - px, ey = f.p.y - py, ez = f.p.z - pz, t = clamp(ex * dx + ey * dy + ez * dz, 0, L); if (Math.hypot(ex - dx * t, ey - dy * t, ez - dz * t) < f.r) { b.l = 0; if (!b.k) G.hits++; f.hp -= b.dmg; f.hit = .06; v1.set(px + dx * t, py + dy * t, pz + dz * t); for (let i = 0; i < 3; i++) glow.add(v1, rv(40).add(f.v), .25, 5, 1, b.k ? [.4, .9, 1] : HOT); tone(R(1000, 700), .04, .06); if (f.hp <= 0) kill(f); break; } }
+    if (b.l > 0 && G.ln.length) { v2.copy(b.v).normalize(); v3.set(px, py, pz); for (const a of G.ln) if (nearLiner(a, v3, v2, 1000 * dt, 0)) { b.l = 0; glow.add(v3.addScaledVector(v2, 8), a.v, .25, 5, 1, HOT); hitLiner(a, b.dmg); break; } }
     if (b.l > 0 && b.p.y < H(b.p.x, -b.p.z)) { b.l = 0; smoke.add(b.p, v2.set(0, 14, 0), .7, 3, 12, [.8, .62, .5], .7); }
   }
   shots = shots.filter(b => b.l > 0); tracer.count = shots.length; shots.forEach((b, i) => { M4.lookAt(v1.set(0, 0, 0), v2.copy(b.v).negate(), v3.set(0, 1, 0)); M4.setPosition(b.p); tracer.setMatrixAt(i, M4); tracer.setColorAt(i, SHOT[b.k]); }); if (tracer.instanceColor) tracer.instanceColor.needsUpdate = true; tracer.instanceMatrix.needsUpdate = true;
@@ -928,7 +1059,7 @@ function fight(dt, j, real = dt) {
   G.near = near; G.nd = nd; const inR = near && nd < FR;
   if (near && (G.beep -= dt) <= 0) { G.beep = inR ? .1 : .34; tone(inR ? 1500 : 950, .06, .14); }
   const ga = P.vx * .85, dang = !G.dead && Math.max(0, H(P.x + ga, P.s + P.vs * .85)) > P.y + P.vy * .85 - 2 || world && !!inTower(P.x + P.vx * .8, P.y + P.vy * .8, -P.s - P.vs * .8, 5), lost = world && Math.hypot(P.x, P.s) > EDGE;
-  const bz = foes.find(f => f.k === 'boss' && (f.lz === 'aim' || f.lz === 'burn')), w = bz ? 'Laser lock, move' : near ? (inR ? 'Flares now' : 'Missile inbound') : lost ? 'Turn back to the city' : dang ? 'Pull up' : G.tail ? 'Enemy on your tail' : high ? 'Radar sees you, go lower' : ''; if (w !== G.w) { G.w = w; $('warn').hidden = !w; $('warn').textContent = w; } $('flare').classList.toggle('now', !!inR && G.fl > 0);
+  const bz = foes.find(f => f.k === 'boss' && (f.lz === 'aim' || f.lz === 'burn')), w = bz ? 'Laser lock, move' : inR ? 'Flares now' : G.lw.includes('clear') ? G.lw : near ? 'Missile inbound' : G.lw ? G.lw : lost ? 'Turn back to the city' : dang ? 'Pull up' : G.tail ? 'Enemy on your tail' : high ? 'Radar sees you, go lower' : ''; if (w !== G.w) { G.w = w; $('warn').hidden = !w; $('warn').textContent = w; } $('flare').classList.toggle('now', !!inR && G.fl > 0);
 }
 
 const SHOT = ['#ffe9a8', '#4fe0ff', '#c0a6ff'].map(col);
@@ -945,7 +1076,7 @@ function airFoe(f, dt, lv, df, cap) {
   if (f.k === 'dep') { f.m.position.copy(f.p).setY(f.p.y - 6.5); f.v.set(0, 0, 0); f.s = -f.p.z; return; }
   if (f.k === 'bmb') { // heads for the city, then circles over it dropping bombs
     const l = Math.hypot(f.p.x, f.p.z), aimY = Math.atan2(-f.p.x, f.p.z) + (l < 420 ? 1.45 : 0); f.yaw += clamp(wrap(aimY - f.yaw), -.5 * dt, .5 * dt); const sp = away ? 200 : 84; f.p.x += Math.sin(f.yaw) * sp * dt; f.p.z -= Math.cos(f.yaw) * sp * dt; f.p.y = lerp(f.p.y, away ? 520 : 290, ease(.4, dt)); f.m.position.copy(f.p); f.m.rotation.set(0, -f.yaw, l < 420 ? -.2 : 0);
-    for (const x of [-11, 11]) { v2.set(x, 0, 14).applyEuler(f.m.rotation).add(f.p); glow.add(v2, v3.set(0, 0, 0), .1, 7, 2, PINK); }
+    if ((f.tr = (f.tr || 0) + dt) > .09) { f.tr = 0; for (const x of [-12.7, -5.9, 5.9, 12.7]) { v2.set(x, 0, 9).applyEuler(f.m.rotation).add(f.p); smoke.add(v2, v3.set(0, 0, 0), 1.6, 1, 4, DK, .22, .5); } }
     if (live && l < 540 && (f.drop -= dt) <= 0) { f.drop = .95; G.city = Math.max(0, G.city - 2.4 * df.dmg / 30); const t = towers.filter(t => Math.hypot(t.x - f.p.x, t.z - f.p.z) < 150)[Math.floor(R(4))]; v2.set(t ? t.x : f.p.x, t ? t.top : 14, t ? t.z : f.p.z); boom(v2.clone(), .9, 0); hiss(.6, 700, .25, 60); }
     if (f.age > dt * 1.5) f.v.copy(f.p).sub(old).multiplyScalar(1 / dt); f.s = -f.p.z; return;
   }
@@ -971,7 +1102,7 @@ function airFoe(f, dt, lv, df, cap) {
     want.normalize(); const city = Math.hypot(f.p.x + ff.x * 200, f.p.z + ff.z * 200) < CITY + 120, floor = (city ? 205 : 50) + Math.max(0, arenaH(f.p.x, f.p.z), arenaH(f.p.x + ff.x * 260, f.p.z + ff.z * 260)); let wp = Math.asin(clamp(want.y, -.7, .7)); if (f.p.y < floor) wp = clamp((floor - f.p.y) / 60, .15, .6); else if (f.p.y > 470) wp = -.25;
     const mt = Math.min(.95, .76 + (G.round - 10) * .015) * [.85, 1, 1.12][save.diff]; f.yr += (clamp(wrap(Math.atan2(want.x, -want.z) - f.yaw) * 2.2, -mt, mt) - f.yr) * ease(3.5, dt); f.yaw += f.yr * dt; f.pit += clamp(wp - f.pit, -.95 * dt, .95 * dt); f.sp = lerp(f.sp || sp, sp, ease(1.2, dt));
     f.p.x += Math.sin(f.yaw) * Math.cos(f.pit) * f.sp * dt; f.p.y += Math.sin(f.pit) * f.sp * dt; f.p.z -= Math.cos(f.yaw) * Math.cos(f.pit) * f.sp * dt; for (const o of foes) if (o !== f && o.k === 'jet') { const e = f.p.distanceTo(o.p); if (e < 55 && e > .1) f.p.addScaledVector(v2.copy(f.p).sub(o.p), 18 * dt / e); }
-    f.m.position.copy(f.p); f.m.rotation.set(f.pit, -f.yaw, -f.yr * 1.35); v2.set(0, 0, 15).applyEuler(f.m.rotation).add(f.p); glow.add(v2, v3.copy(f.v).multiplyScalar(.92), .1, 9, 2, PINK);
+    f.m.position.copy(f.p); f.m.rotation.set(f.pit, -f.yaw, -f.yr * 1.35); v2.set(0, 0, f.tz + 1).applyEuler(f.m.rotation).add(f.p); glow.add(v2, v3.copy(f.v).multiplyScalar(.92), .1, 8, 2, FIRE);
     if (Math.abs(f.yr) > .4 || f.st === 'evade') { v2.set(R(1) < .5 ? -11 : 11, 0, 8).applyEuler(f.m.rotation).add(f.p); smoke.add(v2, v3.set(0, 0, 0), 1.1, 1.2, 3, WHITE, .3); }
     if (!A && behind && d < 560 && nose < .3) G.tail = 1;
     if (live) {
@@ -987,14 +1118,14 @@ function airLaser(f, dt, df, d) { // locks on to where you are heading, so turni
   if (G.dead || G.phase !== 'fight' || d > 760) { bossBeam.off(); f.lz = 'wait'; f.lt = Math.max(f.lt, 1); return; } f.lt -= dt;
   if (f.lz === 'wait') { bossBeam.off(); if (f.lt <= 0) { f.lz = 'aim'; f.lt = 1.7; f.aim = pos.clone(); tone(300, 1.6, .16, 1400, 'sawtooth'); } return; }
   if (f.lz === 'aim') { if (f.lt > .5) { f.aim.copy(pos); f.av = new T.Vector3(P.vx, P.vy, -P.vs); } else f.aim.addScaledVector(f.av, dt); if (f.lt <= 0) { f.lz = 'burn'; f.lt = 1; hiss(1, 5000, .5, 400); tone(110, 1, .3, 80, 'sawtooth'); } }
-  else { f.aim.addScaledVector(f.av, dt); const m = f.aim.distanceTo(pos); if (m < 10) { G.burn = (G.burn || 0) + dt; if (G.burn > .12) { G.burn = 0; hurt(9 * df.dmg / 30, 'The Dreadnought laser cut you down.'); } } if (f.lt <= 0) { f.lz = 'wait'; f.lt = R(6.5, 4.5) * df.gap; } }
+  else { f.aim.addScaledVector(f.av, dt); const m = f.aim.distanceTo(pos); if (m < 10) { G.burn = (G.burn || 0) + dt; if (G.burn > .12) { G.burn = 0; hurt(9 * df.dmg / 30, 'The Tu-160 laser cut you down.'); } } if (f.lt <= 0) { f.lz = 'wait'; f.lt = R(6.5, 4.5) * df.gap; } }
   const o = f.p.clone().setY(f.p.y - 4), e = f.aim.clone().sub(o).multiplyScalar(1.35).add(o); bossBeam.set(o, e, f.lz === 'burn' ? 3 + Math.random() : .22);
 }
 function bossLaser(f, dt, df, gap) { // aims with a thin line, holds still, then burns
   if (G.dead || G.phase !== 'fight' || gap > 420) { bossBeam.off(); return; } f.lt -= dt; const o = f.p.clone(); o.y -= 2; o.z += 18;
   if (f.lz === 'wait') { bossBeam.off(); if (f.lt <= 0) { f.lz = 'aim'; f.lt = 1.7; f.tx = P.x + R(30, -30); f.ty = P.y + 20; tone(300, 1.6, .16, 1400, 'sawtooth'); } return; }
   if (f.lz === 'aim') { if (f.lt > .5) { const k = ease(5, dt); f.tx += (P.x - f.tx) * k; f.ty += (P.y - f.ty) * k; } if (f.lt <= 0) { f.lz = 'burn'; f.lt = 1; hiss(1, 5000, .5, 400); tone(110, 1, .3, 80, 'sawtooth'); } }
-  else { const k = 20 * dt; f.tx += clamp(P.x - f.tx, -k, k); f.ty += clamp(P.y - f.ty, -k, k); if (Math.hypot(P.x - f.tx, P.y - f.ty) < 9) { G.burn = (G.burn || 0) + dt; if (G.burn > .12) { G.burn = 0; hurt(9 * df.dmg / 30, 'The Dreadnought laser cut you down.'); for (let i = 0; i < 6; i++) glow.add(pos, rv(60).setZ(v3.z - P.vs), .3, 7, 1, PINK); } } if (f.lt <= 0) { f.lz = 'wait'; f.lt = R(6.5, 4.5) * df.gap; } }
+  else { const k = 20 * dt; f.tx += clamp(P.x - f.tx, -k, k); f.ty += clamp(P.y - f.ty, -k, k); if (Math.hypot(P.x - f.tx, P.y - f.ty) < 9) { G.burn = (G.burn || 0) + dt; if (G.burn > .12) { G.burn = 0; hurt(9 * df.dmg / 30, 'The Tu-160 laser cut you down.'); for (let i = 0; i < 6; i++) glow.add(pos, rv(60).setZ(v3.z - P.vs), .3, 7, 1, PINK); } } if (f.lt <= 0) { f.lz = 'wait'; f.lt = R(6.5, 4.5) * df.gap; } }
   const e = v2.set(f.tx, f.ty, -P.s), burn = f.lz === 'burn'; e.sub(o).multiplyScalar(1.35).add(o); bossBeam.set(o, e, burn ? 3 + Math.random() : .22); }
 
 /* ---------- head-up display ---------- */
@@ -1009,7 +1140,7 @@ function map() { // heading-up radar
   hc.save(); hc.beginPath(); hc.arc(x0, y0, R0, 0, 7); hc.fillStyle = '#2a1630b0'; hc.fill(); hc.lineWidth = 2; hc.strokeStyle = '#7ff5e8'; hc.stroke(); hc.clip();
   const at = (x, z) => { const dx = x - P.x, dz = z + P.s; return [x0 + (dx * c + dz * s) * k, y0 + (-dx * s + dz * c) * k]; }, dot = (x, z, r, f) => { const q = at(x, z), l = Math.hypot(q[0] - x0, q[1] - y0), m = l > R0 - 4 ? (R0 - 4) / l : 1; hc.fillStyle = f; hc.beginPath(); hc.arc(x0 + (q[0] - x0) * m, y0 + (q[1] - y0) * m, r, 0, 7); hc.fill(); };
   const o = at(0, 0); hc.fillStyle = '#8d7bb0'; hc.beginPath(); hc.arc(o[0], o[1], CITY * k, 0, 7); hc.fill(); hc.strokeStyle = '#ffb060'; hc.lineWidth = 1.5; hc.beginPath(); hc.arc(o[0], o[1], EDGE * k, 0, 7); hc.stroke();
-  for (const g of arings) if (g.cd <= 0) dot(g.m.position.x, g.m.position.z, 2.5, '#7ff5e8'); for (const f of foes) dot(f.p.x, f.p.z, f.k === 'boss' || f.k === 'bmb' ? 5 : f.k === 'sam' ? 2.5 : 3.6, f.k === 'sam' || f.k === 'dep' ? '#ffb060' : '#ff4fa3'); if (G.ally) dot(G.ally.p.x, G.ally.p.z, 4, '#fff3e4'); if (G.gates && G.gates[G.gi]) dot(G.gates[G.gi].x, -G.gates[G.gi].s, 4, '#ffd36b'); for (const r of rockets) if (!r.mine && !r.lure) dot(r.p.x, r.p.z, 2.2, '#ff5a36');
+  for (const g of arings) if (g.cd <= 0) dot(g.m.position.x, g.m.position.z, 2.5, '#7ff5e8'); for (const f of foes) dot(f.p.x, f.p.z, f.k === 'boss' || f.k === 'bmb' ? 5 : f.k === 'sam' ? 2.5 : 3.6, f.k === 'sam' || f.k === 'dep' ? '#ffb060' : '#ff4fa3'); for (const a of G.ln) dot(a.p.x, a.p.z, 3.4, CIV); if (G.ally) dot(G.ally.p.x, G.ally.p.z, 4, '#fff3e4'); if (G.gates && G.gates[G.gi]) dot(G.gates[G.gi].x, -G.gates[G.gi].s, 4, '#ffd36b'); for (const r of rockets) if (!r.mine && !r.lure) dot(r.p.x, r.p.z, 2.2, '#ff5a36');
   hc.fillStyle = '#fff3e4'; hc.beginPath(); hc.moveTo(x0, y0 - 6); hc.lineTo(x0 + 4, y0 + 5); hc.lineTo(x0 - 4, y0 + 5); hc.fill(); hc.restore();
 }
 let shown = {};
@@ -1024,7 +1155,7 @@ function drawHud() {
     ink(on ? (G.lock === 1 ? red : tl) : f.k === 'dep' ? '#ffb060' : cr, on ? 2.6 : 1.5, () => { for (const [i, k] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { hc.moveTo(p.x + i * z, p.y + k * (z - g)); hc.lineTo(p.x + i * z, p.y + k * z); hc.lineTo(p.x + i * (z - g), p.y + k * z); } });
     if (on) { const l = proj(v1.copy(f.v).multiplyScalar(d / 1000).add(f.p)); ink(tl, 2, () => { hc.moveTo(l.x + 5, l.y); hc.arc(l.x, l.y, 5, 0, 7); }); }
     if (on) { if (G.lock < 1) ink(tl, 3, () => hc.arc(p.x, p.y, z + 7, -1.57, -1.57 + 6.28 * G.lock)); else { ink(red, 2.4, () => { const k = z + 9; hc.moveTo(p.x, p.y - k); hc.lineTo(p.x + k, p.y); hc.lineTo(p.x, p.y + k); hc.lineTo(p.x - k, p.y); hc.closePath(); }); word('Locked', p.x, p.y + z + 25, '#ffd9c8'); } }
-    if (f.k !== 'boss' && on) { hc.fillStyle = '#2a1630b0'; hc.fillRect(p.x - 26, p.y - z - 15, 52, 6); hc.fillStyle = red; hc.fillRect(p.x - 25, p.y - z - 14, 50 * Math.max(0, f.hp / f.max), 4); }
+    if (f.k !== 'boss' && on) { hc.fillStyle = '#2a1630b0'; hc.fillRect(p.x - 26, p.y - z - 15, 52, 6); hc.fillStyle = red; hc.fillRect(p.x - 25, p.y - z - 14, 50 * Math.max(0, f.hp / f.max), 4); if ((f.name || f.k === 'bmb') && p.y - z > 116) word(f.name || 'Tu-95', p.x, p.y - z - 21, cr); }
   }
   for (const r of rockets) {
     if (r.mine || r.lure) continue; const p = proj(r.p), d = r.p.distanceTo(pos), hot = d < FR, bl = hot && Math.floor(U.t.value * 12) % 2 ? cr : red;
@@ -1033,9 +1164,10 @@ function drawHud() {
   }
   for (const r of rockets) if (r.mine && r.mine.p) { const p = proj(r.mine.p); if (!p.off) ink(tl, 1.6, () => { const k = 7 + 4 * Math.sin(U.t.value * 14); hc.moveTo(p.x, p.y - k); hc.lineTo(p.x + k, p.y); hc.lineTo(p.x, p.y + k); hc.lineTo(p.x - k, p.y); hc.closePath(); }); }
   if (world) map();
+  for (const a of G.ln) { const p = proj(a.p), d = a.p.distanceTo(pos); if (p.off || !world && a.s < P.s) continue; const k = clamp(27 * vh / d / (2 * Math.tan(cam.fov * D2R / 2)), 15, m * .3); ink(CIV, 2, () => { for (let i = 0; i < 8; i++) { hc.moveTo(p.x + Math.cos(i * .785) * k, p.y + Math.sin(i * .785) * k); hc.arc(p.x, p.y, k, i * .785, i * .785 + .45); } }); if (d < 900) word(`Airliner ${Math.round(d)} m`, p.x, p.y + k + 18, CIV); }
   const gt = G.gates && G.gates[G.gi]; if (gt && G.phase !== 'clear' && G.phase !== 'failed') { const p = proj(gt.m.position), d = Math.round(gt.m.position.distanceTo(pos)); if (p.off) { const a = p.back ? Math.PI / 2 - clamp(p.cx / 200, -1.2, 1.2) : p.a, x = vw / 2 + Math.cos(a) * m * .3, y = vh / 2 + Math.sin(a) * m * .28; arrow(x, y, a, '#ffd36b', 1); word('Gate', x, y - 20, '#ffe9b0'); } else word(d + ' m', p.x, p.y, '#ffe9b0'); }
-  const al = G.ally; if (al && al.hp > 0) { const p = proj(al.p); if (p.off) { if (world) { const a = p.back ? Math.PI / 2 - clamp(p.cx / 200, -1.2, 1.2) : p.a, x = vw / 2 + Math.cos(a) * m * .3, y = vh / 2 + Math.sin(a) * m * .28; arrow(x, y, a, tl, .9); word('Transport', x, y - 18, tl); } } else word('Transport', p.x, p.y - 22, tl); }
-  const bs = foes.find(f => f.k === 'boss'), bar = bs ? ['Dreadnought', bs.hp / bs.max, '#ff4fa3'] : al ? ['Transport', al.hp / 100, tl] : G.plan.type === 'defend' ? ['City', G.city / 100, tl] : null;
+  const al = G.ally; if (al && al.hp > 0) { const p = proj(al.p); if (p.off) { if (world) { const a = p.back ? Math.PI / 2 - clamp(p.cx / 200, -1.2, 1.2) : p.a, x = vw / 2 + Math.cos(a) * m * .3, y = vh / 2 + Math.sin(a) * m * .28; arrow(x, y, a, tl, .9); word('C-17', x, y - 18, tl); } } else word('C-17', p.x, p.y - 22, tl); }
+  const bs = foes.find(f => f.k === 'boss'), bar = bs ? [BOSS, bs.hp / bs.max, '#ff4fa3'] : al ? ['C-17', al.hp / 100, tl] : G.plan.type === 'defend' ? ['City', G.city / 100, tl] : null;
   if (bar) { const w = Math.min(280, vw * .5), x = (vw - w) / 2, y = vw < vh ? 152 : 62; hc.fillStyle = '#2a1630c0'; hc.fillRect(x - 2, y - 2, w + 4, 11); hc.fillStyle = bar[2] === tl && bar[1] < .35 ? red : bar[2]; hc.fillRect(x, y, w * Math.max(0, bar[1]), 7); word(bar[0], vw / 2, y + 23, cr); }
   if (inp.drag && !useTilt()) { const o = inp.drag; ink('#fff3e4a0', 2, () => { hc.moveTo(o.x + 46, o.y); hc.arc(o.x, o.y, 46, 0, 7); }); hc.fillStyle = '#fff3e4c0'; hc.beginPath(); const l = Math.hypot(o.dx, o.dy), k = l > 46 ? 46 / l : 1; hc.arc(o.x + o.dx * k, o.y + o.dy * k, 18, 0, 7); hc.fill(); }
 }
@@ -1204,7 +1336,7 @@ function loop(t) {
   if (frames >= 60) { const ms = slow / frames; if (save.fps) $('fpsv').textContent = Math.round(1000 / ms) + ' fps' + (capped() && ms > 27 ? ', phone limit' : ''); if (G.on) tune(ms); frames = slow = 0; }
   step(dt); if (G.on) panel(dt); draw();
 }
-self.jet = { G, P, inp, gy, save, step, draw, panel, spawn, begin, setWorld, arenaH, towers, arings, inTower, U, get world() { return world; }, get flares() { return flares; }, dropFlares, salvo, laser, LASER, roll, slowmo, charge, par, brief, probe, tune, get cap() { return cap; }, set cap(v) { cap = v; }, get res() { return res; }, info: gl.info, scene, size,  goal, endRound, setRegion, setWeather, REGIONS, get RG() { return RG; }, get wx() { return wx; }, kill, plan, startRound, buy, build, left, hurt, get orbs() { return orbs; }, get shots() { return shots; }, C, H, W, chunks, steer, level, read, get rockets() { return rockets; }, get foes() { return foes; }, time: n => { time = n; light(1); bakeSky(); }, get lv() { return lv; }, cam, gl, setLevel, post, applyFx, status, U2: () => ({ refl: U.fP.value, sh: U.fS.value }), paint };
+self.jet = { JETS, FOES, addLiner, nearLiner, linerGeos, bearGeo, bossGeo, make, T, G, P, inp, gy, save, step, draw, panel, spawn, begin, setWorld, arenaH, towers, arings, inTower, U, get world() { return world; }, get flares() { return flares; }, dropFlares, salvo, laser, LASER, roll, slowmo, charge, par, brief, probe, tune, get cap() { return cap; }, set cap(v) { cap = v; }, get res() { return res; }, info: gl.info, scene, size,  goal, endRound, setRegion, setWeather, REGIONS, get RG() { return RG; }, get wx() { return wx; }, kill, plan, startRound, buy, build, left, hurt, get orbs() { return orbs; }, get shots() { return shots; }, C, H, W, chunks, steer, level, read, get rockets() { return rockets; }, get foes() { return foes; }, time: n => { time = n; light(1); bakeSky(); }, get lv() { return lv; }, cam, gl, setLevel, post, applyFx, status, U2: () => ({ refl: U.fP.value, sh: U.fS.value }), paint };
 
 /* ---------- boot, keeping a flight across a page update ---------- */
 const KEEP = ['hull', 'fl', 'score', 'kills', 'decoy', 'rings', 'cash'];
