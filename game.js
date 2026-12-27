@@ -1,6 +1,6 @@
 'use strict';
 {
-const VERSION = 5; // shown on the menu; raise it together with NAME in sw.js
+const VERSION = 6; // shown on the menu; raise it together with NAME in sw.js
 const T = THREE, $ = i => document.getElementById(i);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t;
 const smooth = (x, a, b) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
@@ -377,8 +377,9 @@ const DIFF = [{ dmg: 20, gap: 1.45, max: -1 }, { dmg: 30, gap: 1, max: 0 }, { dm
 
 /* ---------- upgrades ---------- */
 const PRICE = [100, 300, 700], FR = 360;
+const LASER = { wait: 10, burst: [2, 2, 2.5, 3], dmg: [2, 1.9, 36, 50] }; // seconds to recharge, seconds of fire, damage per bolt (or per second for each beam)
 const UPS = {
-  gun: ['Laser guns', 'Cannon', ['Pulse laser. Harder hits, and it can shoot down missiles', 'Twin laser. Two bolts every shot', 'Beam laser. One constant beam that cuts through everything']],
+  gun: ['Laser', 'Pulse laser', ['Twin laser. Two bolts every shot', 'Beam laser. A constant beam that cuts through everything', 'Heavy beam. Wider, stronger, and burns for 3 seconds']],
   msl: ['Homing missiles', 'One per launch', ['Two per launch', 'Three per launch, spread over your targets', 'A swarm of five per launch']],
   shd: ['Energy shield', 'None', ['Soaks up 35 damage, then recharges', 'Soaks up 65 damage', 'Soaks up 100 damage']],
   eng: ['Ion engine', 'Standard turning', ['Turns 8% faster', 'Turns 16% faster', 'Turns 24% faster']],
@@ -386,7 +387,7 @@ const UPS = {
   flr: ['Flares', 'Standard flares', ['One extra flare', 'Two extra flares', 'Three extra, and each drop sends a pulse that destroys missiles']],
 };
 function build() { const j = JETS[save.jet], u = save.up; return { ...j, hull: j.hull + 25 * u.hul, flares: j.flares + u.flr, turn: j.turn * (1 + .08 * u.eng), shield: [0, 35, 65, 100][u.shd], gun: u.gun, vol: [1, 2, 3, 5][u.msl], msl: 3 }; }
-function dress() { const j = G.jet = build(); body.geometry = j.geo; trim.geometry = j.trim; trim.visible = j.gun > 0; trimM.color.set(['#fff', '#37d9ff', '#b9a0ff', '#ffffff'][j.gun]); flameM.color.set(save.up.eng ? '#57c8ff' : '#ffa060'); return j; }
+function dress() { const j = G.jet = build(); body.geometry = j.geo; trim.geometry = j.trim; trim.visible = j.gun > 0; trimM.color.set(['#fff', '#b9a0ff', '#37d9ff', '#ffffff'][j.gun]); flameM.color.set(save.up.eng ? '#57c8ff' : '#ffa060'); return j; }
 const earn = n => { save.cash += n; G.cash = (G.cash || 0) + n; store(); };
 function buy(k) {
   const l = save.up[k]; if (l >= 3 || save.cash < PRICE[l]) return false; const was = build(); save.cash -= PRICE[l]; save.up[k]++; store(); const j = dress();
@@ -399,7 +400,7 @@ function plan(n) {
   if (n > 10) { const k = n - 10, boss = n % 5 === 0; return { air: 1, boss, jets: boss ? Math.min(5, 1 + Math.floor(k / 5)) : Math.min(6, 2 + Math.floor(k / 2) - Math.floor(k / 5)), sam: n > 12, plasma: true }; }
   const boss = n % 5 === 0, jets = n <= 5 ? [1, 2, 2, 3, 3][n - 1] : boss ? Math.min(6, 2 + n / 5) : Math.min(8, 3 + Math.ceil(n % 5 / 2) + Math.floor(n / 5) - 1); return { jets, boss, sam: n >= 3, plasma: n >= 3 }; }
 function startRound(n) {
-  const p = G.plan = plan(n); Object.assign(G, { round: n, phase: 'intro', pt: 0, queue: p.jets, bossDue: p.boss, next: 0, sam: 5, fl: G.jet.flares, ms: G.jet.msl, sh: G.jet.shield }); time = p.boss ? 4 : p.air ? [2, 3, 0, 1][(n - 1) % 5] : (n - 1) % 5; setWorld(p.air ? 1 : 0); save.reach = Math.max(save.reach, n); store();
+  const p = G.plan = plan(n); Object.assign(G, { round: n, phase: 'intro', pt: 0, queue: p.jets, bossDue: p.boss, next: 0, sam: 5, fl: G.jet.flares, ms: G.jet.msl, sh: G.jet.shield, lz: 0, lc: 0 }); time = p.boss ? 4 : p.air ? [2, 3, 0, 1][(n - 1) % 5] : (n - 1) % 5; setWorld(p.air ? 1 : 0); save.reach = Math.max(save.reach, n); store();
   say(`Round ${n}`, `${p.air ? 'Dogfight. ' : ''}${NUM[p.jets]} enemy jet${p.jets > 1 ? 's' : ''}${p.boss ? ' and the Dreadnought' : n === 11 ? ' in the open sky' : p.sam && !p.air ? ', launchers on the ground' : ''}`, n === 11 ? 4 : 3); tone(440, .3, .15, 880, 'triangle');
 }
 const left = () => G.queue + (G.bossDue ? 1 : 0) + foes.filter(f => f.k !== 'sam' && !f.dead).length;
@@ -444,6 +445,10 @@ function pulse() { // electromagnetic burst from fully upgraded flares
   for (const r of rockets) if (!r.mine && !r.boomed && r.p.distanceTo(pos) < 520) shotDown(r); orbs = orbs.filter(o => o.p.distanceTo(pos) > 420);
 }
 function shotDown(r) { if (r.boomed) return; r.boomed = 2; G.decoy++; boom(r.p, .7, -P.vs * .6); points(150, 'Missile destroyed'); }
+function laser() { // the Laser button: one tap fires a full burst, then it recharges
+  if (!G.on || G.paused || G.dead || G.lz > 0) return; if (G.lc > 0) { tone(180, .12, .15); return; }
+  G.lz = LASER.burst[G.jet.gun]; G.lg = 0; tone(500, .22, .2, 1900, 'sawtooth');
+}
 function salvo() { // the Missiles button
   if (!G.on || G.paused || G.dead || G.msCd > 0) return; if (G.ms < 1) { tone(180, .12, .15); say('', 'Missiles reloading', 1); return; }
   const list = foes.filter(f => !f.dead && (world || f.s > P.s + 15) && f.p.distanceTo(pos) < 1150).map(f => [f, v1.copy(f.p).sub(pos).angleTo(fwd) - (f === G.tgt ? 2 : 0)]).filter(a => a[1] < 1).sort((a, b) => a[1] - b[1]).map(a => a[0]);
@@ -469,7 +474,7 @@ function say(big, small, t = 2) { if (!big && msgT > 1.3 && $('msg').firstChild?
 function clear() { for (const f of foes) free(f.k, f.m); for (const r of rockets) free('rk', r.m); foes = []; rockets = []; shots = []; flares = []; orbs = []; for (const b of [...mine2, bossBeam]) b.off(); bubble.material.opacity = 0; }
 function begin() {
   clear(); setWorld(0); inp.mouse = inp.drag = null; const j = dress(); Object.assign(P, { s: 0, x: C(0), y: 62, yaw: 0, pitch: 0, roll: 0, yr: 0, v: 150, push: 0, safe: 3, vx: 0, vy: 0, vs: 150 });
-  Object.assign(G, { on: true, paused: false, attract: false, dead: 0, hull: j.hull, flT: 0, flCd: 0, msT: 0, msCd: 0, shT: 9, bub: 0, score: 0, cash: 0, kills: 0, decoy: 0, rings: 0, chain: 0, chainT: 0, dist: 0, tail: 0, shake: 0, flash: 0, gun: 0, side: 1, lock: 0, tgt: null, radar: 0, beep: 0, t: 0, low: 0, why: '', w: null });
+  Object.assign(G, { on: true, paused: false, attract: false, dead: 0, hull: j.hull, flT: 0, flCd: 0, msT: 0, msCd: 0, lz: 0, lc: 0, lg: 0, shT: 9, bub: 0, score: 0, cash: 0, kills: 0, decoy: 0, rings: 0, chain: 0, chainT: 0, dist: 0, tail: 0, shake: 0, flash: 0, gun: 0, side: 1, lock: 0, tgt: null, radar: 0, beep: 0, t: 0, low: 0, why: '', w: null });
   terrain(true); camYaw = 0; body.visible = true; if (gy.live) { pickAngle(); level(); } startRound(clamp(save.start, 1, save.reach)); light(1); show('play');
 }
 function finish() { // ends the flight once, then the valley scene carries on behind the results
@@ -481,7 +486,7 @@ function finish() { // ends the flight once, then the valley scene carries on be
 }
 let camYaw = 0, camP = 0; const look = V();
 function supply(j, x, y, z) {
-  G.hull = Math.min(j.hull, G.hull + 18); G.fl = j.flares; G.ms = j.msl; G.sh = j.shield; G.rings++; earn(10); points(150, 'Resupplied'); tone(620, .28, .2, 1500, 'triangle');
+  G.hull = Math.min(j.hull, G.hull + 18); G.fl = j.flares; G.ms = j.msl; G.sh = j.shield; if (G.lz <= 0) G.lc = 0; G.rings++; earn(10); points(150, 'Resupplied'); tone(620, .28, .2, 1500, 'triangle');
   for (let i = 0; i < 26; i++) { const a = i / 26 * 6.28; glow.add(v1.set(x + Math.cos(a) * 14, y + Math.sin(a) * 14, z), v2.set(Math.cos(a) * 30 + P.vx, Math.sin(a) * 30, -P.vs * .9), .7, 7, 1, TEAL); }
 }
 function step(dt) {
@@ -574,19 +579,20 @@ function fight(dt, j) {
   /* player fire */
   G.gun -= dt; const firing = (inp.fire || inp.keys.Space) && !G.dead;
   const muzzle = (x) => v1.set(x, -.3, -4).applyEuler(body.rotation).add(pos).clone();
-  if (firing && j.gun < 3 && G.gun <= 0) {
-    G.gun = 1 / (j.rate * (j.gun ? 1.1 : 1)); G.side *= -1;
-    for (const k of j.gun === 2 ? [-1, 1] : [G.side]) {
-      const o = muzzle(k * (j.gun === 2 ? 3.6 : 1.9)), d = fwd.clone(); // straight along the nose, no help
-      if (shots.length < TR) shots.push({ p: o, v: d.multiplyScalar(1000), l: 1.15, dmg: j.gun ? 1.5 : 1, k: j.gun }); glow.add(o, v2.set(P.vx, P.vy, -P.vs), .05, 5, 2, j.gun ? [.3, .85, 1] : HOT);
-    }
-    if (j.gun) tone(j.gun === 2 ? 1500 : 1900, .09, .09, 320, 'sawtooth'); else hiss(.07, 3400, .22, 700);
+  if (firing && G.gun <= 0) { // cannon
+    G.gun = 1 / j.rate; G.side *= -1; const o = muzzle(G.side * 1.9), d = fwd.clone(); // straight along the nose, no help
+    if (shots.length < TR) shots.push({ p: o, v: d.multiplyScalar(1000), l: 1.15, dmg: 1.4, k: 0 }); glow.add(o, v2.set(P.vx, P.vy, -P.vs), .05, 5, 2, HOT); hiss(.07, 3400, .22, 700);
   }
-  if (firing && j.gun === 3) {
-    const d = fwd.clone(), w = .5 + Math.random() * .25; // straight along the nose, no help
+  if (G.lz > 0) { G.lz -= dt; if (G.lz <= 0 || G.dead) { G.lz = 0; G.lc = LASER.wait; } } else if (G.lc > 0 && (G.lc -= dt) <= 0) { G.lc = 0; tone(700, .2, .16, 1400, 'triangle'); }
+  const lasing = G.lz > 0 && !G.dead;
+  if (lasing && j.gun < 2 && (G.lg -= dt) <= 0) { // bolts
+    G.lg = 1 / 14; for (const k of j.gun ? [-1, 1] : [0]) { const o = muzzle(k * 3.6), d = fwd.clone(); if (shots.length < TR) shots.push({ p: o, v: d.multiplyScalar(1000), l: 1.15, dmg: LASER.dmg[j.gun], k: j.gun + 1 }); glow.add(o, v2.set(P.vx, P.vy, -P.vs), .05, 7, 2, [.3, .85, 1]); } tone(j.gun ? 1500 : 1900, .09, .11, 320, 'sawtooth');
+  }
+  if (lasing && j.gun > 1) { // beams
+    const d = fwd.clone(), big = j.gun === 3, w = (big ? .95 : .5) + Math.random() * .25; // straight along the nose, no help
     mine2.forEach((b, i) => { const o = muzzle(i ? 3.4 : -3.4); b.set(o, o.clone().addScaledVector(d, 950), w);
-      for (const f of foes) if (!f.dead && near2(o, d, 950, f.p) < f.r) { f.hp -= 24 * dt; f.hit = .06; if (Math.random() < .4) glow.add(f.p, rv(50).add(f.v), .3, 6, 1, [.4, .9, 1]); if (f.hp <= 0) kill(f); }
-      for (const r of rockets) if (!r.mine && near2(o, d, 950, r.p) < 9) shotDown(r); });
+      for (const f of foes) if (!f.dead && near2(o, d, 950, f.p) < f.r + (big ? 3 : 0)) { f.hp -= LASER.dmg[j.gun] * dt; f.hit = .06; if (Math.random() < .4) glow.add(f.p, rv(50).add(f.v), .3, 6, 1, [.4, .9, 1]); if (f.hp <= 0) kill(f); }
+      for (const r of rockets) if (!r.mine && near2(o, d, 950, r.p) < (big ? 13 : 9)) shotDown(r); });
     if ((G.hum = (G.hum || 0) - dt) <= 0) { G.hum = .08; tone(150, .1, .16, 140, 'sawtooth'); tone(1200, .1, .04, 1150, 'sine'); }
   } else for (const b of mine2) b.off();
   for (const b of shots) {
@@ -640,12 +646,14 @@ function airFoe(f, dt, lv, df, cap) {
     ff.set(Math.sin(f.yaw) * Math.cos(f.pit), Math.sin(f.pit), -Math.cos(f.yaw) * Math.cos(f.pit)); const nose = ff.angleTo(to), hunted = Math.acos(clamp(-to.dot(fwd) / d, -1, 1)) < .4 && d < 700, behind = to.dot(fwd) > 0;
     f.stT -= dt; f.ev = hunted ? f.ev + dt : Math.max(0, f.ev - dt); let sp = P.v;
     const busy = foes.filter(o => o !== f && !o.dead && o.k === 'jet' && (o.st === 'chase' || o.st === 'pass')).length;
-    if (f.st !== 'evade' && f.ev > .9 && !(f.st === 'lead' && f.stT > 2.5)) { f.st = 'evade'; f.stT = R(4.5, 3); f.dir = Math.random() < .5 ? -1 : 1; }
+    if (f.st !== 'evade' && f.ev > .9 && !(f.st === 'lead' && f.stT > 4)) { f.st = 'evade'; f.stT = R(4.5, 3); f.dir = Math.random() < .5 ? -1 : 1; }
     if (f.st === 'evade') { if (Math.floor(f.stT / 1.7) !== Math.floor((f.stT + dt) / 1.7)) f.dir *= -1; want.set(Math.sin(f.yaw + f.dir * 1.2), .28 * Math.sin(f.t * 1.4 + f.ph), -Math.cos(f.yaw + f.dir * 1.2)); sp = P.v * .84; if (f.stT <= 0) { f.st = busy < 2 ? 'chase' : 'circle'; f.stT = R(6, 4); f.ev = f.ct = 0; } }
     else if (f.st === 'chase') { // get on the player's tail and stay there a while
-      want.copy(to).addScaledVector(fwd, -40); sp = P.v * (d > 380 ? 1.3 : d > 170 ? 1.02 : .86); if (behind && d < 520) f.ct += dt; if (f.ct > 8) { f.st = 'pass'; f.stT = 6; f.ct = 0; f.dir = Math.random() < .5 ? -1 : 1; } if (d < 85 && !behind) { f.st = 'pass'; f.stT = 2.2; f.dir = Math.random() < .5 ? -1 : 1; } }
-    else if (f.st === 'pass') { want.copy(to).addScaledVector(fwd, 420); want.x += f.dir * 55 * Math.cos(P.yaw); want.z += f.dir * 55 * Math.sin(P.yaw); want.y += 14; sp = P.v * 1.55; if (f.stT <= 0 || !behind && d > 190) { f.st = 'lead'; f.stT = 6.5; } } // overshoots, so now you can chase it
-    else if (f.st === 'lead') { const a = P.yaw + .3 * Math.sin(f.t * 1.3 + f.ph); want.set(Math.sin(a), .12 * Math.sin(f.t + f.ph), -Math.cos(a)); sp = P.v * (d < 170 ? 1.12 : d > 300 ? .8 : .95); if (f.stT <= 0) { f.st = 'circle'; f.stT = 2.5; } }
+      want.copy(to).addScaledVector(fwd, -40); sp = P.v * (d > 380 ? 1.3 : d > 170 ? 1.02 : .86); if (behind && d < 520) f.ct += dt; if (f.ct > 5) { f.st = 'pass'; f.stT = 11; f.ct = 0; f.dir = Math.random() < .5 ? -1 : 1; } if (!behind && d < 260 && Math.abs(wrap(f.yaw - P.yaw)) < .9) { f.st = 'lead'; f.stT = 11; f.ct = 0; } else if (d < 85 && !behind) { f.st = 'circle'; f.stT = 1.5; f.dir = Math.random() < .5 ? -1 : 1; } }
+    else if (f.st === 'pass') { // overtakes, and only settles once it is really in front, so now you can chase it
+      const ahead = -to.dot(fwd); want.copy(to).addScaledVector(fwd, 420); want.x += f.dir * 55 * Math.cos(P.yaw); want.z += f.dir * 55 * Math.sin(P.yaw); want.y += 14; sp = P.v * 1.95; if (ahead > 150) { f.st = 'lead'; f.stT = 12; } else if (f.stT <= 0) { f.st = 'chase'; f.ct = 3; } }
+    else if (f.st === 'lead') { // holds a weaving line in front of you
+      const ahead = -to.dot(fwd), side = -(to.x * Math.cos(P.yaw) + to.z * Math.sin(P.yaw)), a = P.yaw + clamp((65 * Math.sin(f.t * .9 + f.ph) - side) / 130, -.75, .75); want.set(Math.sin(a), clamp((to.y + 22 * Math.sin(f.t * .7)) / 160, -.35, .35), -Math.cos(a)); sp = P.v * (ahead < 150 ? 1.6 : ahead > 260 ? .62 : 1.02); if (f.stT <= 0) { f.st = 'circle'; f.stT = 2.5; } }
     else { const a = f.t * .35 + f.ph; want.set(pos.x + Math.cos(a) * 520 - f.p.x, 260 + 60 * Math.sin(a * 2) - f.p.y, pos.z + Math.sin(a) * 520 - f.p.z); if (f.stT <= 0 && busy < (G.round > 13 ? 3 : 2) + (save.diff > 1 ? 1 : 0)) { f.st = 'chase'; f.stT = 9; f.ct = 0; } }
     if (G.dead) want.copy(to).negate(); if (Math.hypot(f.p.x, f.p.z) > EDGE - 150) want.set(-f.p.x, 0, -f.p.z);
     want.normalize(); const city = Math.hypot(f.p.x + ff.x * 200, f.p.z + ff.z * 200) < CITY + 120, floor = (city ? 205 : 50) + Math.max(0, arenaH(f.p.x, f.p.z), arenaH(f.p.x + ff.x * 260, f.p.z + ff.z * 260)); let wp = Math.asin(clamp(want.y, -.7, .7)); if (f.p.y < floor) wp = clamp((floor - f.p.y) / 60, .15, .6); else if (f.p.y > 470) wp = -.25;
@@ -699,7 +707,7 @@ function drawHud() {
   for (const f of foes) {
     const p = proj(f.p), d = f.p.distanceTo(pos); if (p.off) { if (world && f.k !== 'sam') { const a = p.back ? Math.PI / 2 - clamp(p.cx / 200, -1.2, 1.2) : p.a, x = vw / 2 + Math.cos(a) * m * .42, y = vh / 2 + Math.sin(a) * m * .36; arrow(x, y, a, '#ff4fa3', .75); word(Math.round(d) + ' m', x, y - 15, cr); } continue; } if (!world && f.s < P.s) continue; const on = f === G.tgt, z = clamp(f.r * 1.1 * vh / d / (2 * Math.tan(cam.fov * D2R / 2)) * 1.05, 11, m * .3), g = z * .45;
     ink(on ? (G.lock === 1 ? red : tl) : cr, on ? 2.6 : 1.5, () => { for (const [i, k] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { hc.moveTo(p.x + i * z, p.y + k * (z - g)); hc.lineTo(p.x + i * z, p.y + k * z); hc.lineTo(p.x + i * (z - g), p.y + k * z); } });
-    if (on && G.jet.gun < 3) { const l = proj(v1.copy(f.v).multiplyScalar(d / 1000).add(f.p)); ink(tl, 2, () => { hc.moveTo(l.x + 5, l.y); hc.arc(l.x, l.y, 5, 0, 7); }); }
+    if (on) { const l = proj(v1.copy(f.v).multiplyScalar(d / 1000).add(f.p)); ink(tl, 2, () => { hc.moveTo(l.x + 5, l.y); hc.arc(l.x, l.y, 5, 0, 7); }); }
     if (on) { if (G.lock < 1) ink(tl, 3, () => hc.arc(p.x, p.y, z + 7, -1.57, -1.57 + 6.28 * G.lock)); else { ink(red, 2.4, () => { const k = z + 9; hc.moveTo(p.x, p.y - k); hc.lineTo(p.x + k, p.y); hc.lineTo(p.x, p.y + k); hc.lineTo(p.x - k, p.y); hc.closePath(); }); word('Locked', p.x, p.y + z + 25, '#ffd9c8'); } }
     if (f.k !== 'boss' && on) { hc.fillStyle = '#2a1630b0'; hc.fillRect(p.x - 26, p.y - z - 15, 52, 6); hc.fillStyle = red; hc.fillRect(p.x - 25, p.y - z - 14, 50 * Math.max(0, f.hp / f.max), 4); }
   }
@@ -718,6 +726,7 @@ function panel(dt) {
   const h = Math.round(G.hull / G.jet.hull * 100); if (shown.h !== h) { shown.h = h; $('hull').style.width = h + '%'; $('hull').classList.toggle('low', h < 35); }
   const k = G.fl + '/' + G.jet.flares; if (shown.f !== k) { shown.f = k; $('pips').innerHTML = Array.from({ length: G.jet.flares }, (_, i) => `<i class="${i < G.fl ? 'f' : ''}"></i>`).join(''); $('flare').classList.toggle('out', !G.fl); $('flare').setAttribute('aria-label', `Flares, ${G.fl} left`); }
   const m = G.ms + '/' + G.jet.msl; if (shown.m !== m) { shown.m = m; $('mpips').innerHTML = Array.from({ length: G.jet.msl }, (_, i) => `<i class="${i < G.ms ? 'f' : ''}"></i>`).join(''); $('missile').classList.toggle('out', !G.ms); $('missile').setAttribute('aria-label', `Homing missiles, ${G.ms} left`); }
+  const lon = G.lz > 0, ln = lon ? 'Firing' : G.lc > 0 ? Math.ceil(G.lc) + ' s' : 'Laser', lp = lon ? G.lz / LASER.burst[G.jet.gun] : 1 - G.lc / LASER.wait; put('ltxt', ln); $('laser').style.setProperty('--p', Math.round(lp * 100) + '%'); if (shown.l !== ln) { shown.l = ln; $('laser').classList.toggle('out', !lon && G.lc > 0); $('laser').classList.toggle('hot', lon); $('laser').setAttribute('aria-label', lon ? 'Laser firing' : G.lc > 0 ? 'Laser recharging' : 'Laser ready'); }
   const sh = G.jet.shield ? Math.round(G.sh / G.jet.shield * 100) : -1; if (shown.s !== sh) { shown.s = sh; $('shbox').hidden = sh < 0; $('sh').style.width = Math.max(0, sh) + '%'; }
   const lf = left(); put('rnd', `Round ${G.round}`); put('lft', G.phase === 'clear' ? 'Clear' : `${lf} left`);
   G.flash = Math.max(0, G.flash - dt * 2.4); $('hit').style.opacity = G.flash * .75; if (msgT > 0 && (msgT -= dt) <= 0) $('msg').textContent = '';
@@ -729,7 +738,7 @@ function note(t) { $('note').textContent = t; $('note').hidden = !t; }
 function menu() {
   G.on = false; G.dead = 0; G.attract = true; clear(); setWorld(0); dress(); time = 0; body.visible = true; tracer.count = 0; const j = JETS[save.jet], ok = save.best >= j.need;
   $('jn').textContent = j.name; $('jd').textContent = ok ? j.text : `Score ${j.need.toLocaleString()} to unlock`; $('fly').disabled = !ok; $('fly').textContent = ok ? (skipTilt ? 'Fly with drag' : 'Fly') : 'Locked'; $('best').textContent = save.best ? `Best ${save.best.toLocaleString()}` : '';
-  if (!touch) $('how').textContent = 'Steer with the mouse or arrow keys. Space fires, M launches missiles, F drops flares, P pauses.'; else if (save.mode === 'drag') $('how').textContent = 'Drag on the left of the screen to steer.'; else if (save.mode === 'turn') $('how').textContent = 'Hold the phone up, then tap Fly. Turn left or right to steer, tip its top edge toward you to climb.'; show('menu');
+  if (!touch) $('how').textContent = 'Steer with the mouse or arrow keys. Space fires, L is the laser, M launches missiles, F drops flares, P pauses.'; else if (save.mode === 'drag') $('how').textContent = 'Drag on the left of the screen to steer.'; else if (save.mode === 'turn') $('how').textContent = 'Hold the phone up, then tap Fly. Turn left or right to steer, tip its top edge toward you to climb.'; show('menu');
 }
 $('ver').textContent = `Version ${VERSION}`;
 let skipTilt = false, busy = false;
@@ -762,12 +771,12 @@ for (const k of ['mode', 'diff', 'sens', 'inv', 'snd']) $(k).oninput = e => { sa
 
 /* ---------- touches, mouse, keys ---------- */
 const hold = (el, dn, up) => { el.addEventListener('pointerdown', e => { e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch (x) {} el.classList.add('on'); dn(); }); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(n, () => { el.classList.remove('on'); up && up(); }); };
-hold($('fire'), () => inp.fire = true, () => inp.fire = false); hold($('flare'), dropFlares); hold($('missile'), salvo);
+hold($('fire'), () => inp.fire = true, () => inp.fire = false); hold($('flare'), dropFlares); hold($('missile'), salvo); hold($('laser'), laser);
 cv.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') { if (e.button === 2) dropFlares(); else inp.fire = true; return; } if (!inp.drag) inp.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 }; });
 addEventListener('pointermove', e => { if (e.pointerType === 'mouse') inp.mouse = [e.clientX / vw * 2 - 1, e.clientY / vh * 2 - 1]; else if (inp.drag && inp.drag.id === e.pointerId) { inp.drag.dx = e.clientX - inp.drag.x; inp.drag.dy = e.clientY - inp.drag.y; } });
 for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { if (e.pointerType === 'mouse') inp.fire = false; else if (inp.drag && inp.drag.id === e.pointerId) inp.drag = null; });
 addEventListener('contextmenu', e => e.preventDefault()); document.addEventListener('touchmove', e => { if (!e.target.closest?.('.sheet')) e.preventDefault(); }, { passive: false }); document.addEventListener('gesturestart', e => e.preventDefault());
-addEventListener('keydown', e => { if (!G.on || G.paused) return; if (/^(Arrow|Space)/.test(e.code)) e.preventDefault(); if (!e.repeat) { if (e.code === 'KeyF' || e.code === 'ShiftLeft') dropFlares(); if (e.code === 'KeyM' || e.code === 'KeyE') salvo(); if (e.code === 'KeyP' || e.code === 'Escape') pauseIt(); } inp.keys[e.code] = true; }); addEventListener('keyup', e => inp.keys[e.code] = false); addEventListener('blur', () => inp.keys = {});
+addEventListener('keydown', e => { if (!G.on || G.paused) return; if (/^(Arrow|Space)/.test(e.code)) e.preventDefault(); if (!e.repeat) { if (e.code === 'KeyF' || e.code === 'ShiftLeft') dropFlares(); if (e.code === 'KeyM' || e.code === 'KeyE') salvo(); if (e.code === 'KeyL' || e.code === 'KeyQ') laser(); if (e.code === 'KeyP' || e.code === 'Escape') pauseIt(); } inp.keys[e.code] = true; }); addEventListener('keyup', e => inp.keys[e.code] = false); addEventListener('blur', () => inp.keys = {});
 document.addEventListener('visibilitychange', () => { if (document.hidden) { pauseIt(); if (AC) AC.suspend(); } else if (AC) AC.resume(); });
 
 /* ---------- loop ---------- */
@@ -779,7 +788,7 @@ function loop(t) {
   if (frames === 70) { if (slow / 70 > 24 && res > .8) { res = Math.max(.75, res - .3); size(); } frames = slow = 0; }
   step(dt); if (G.on) panel(dt); draw();
 }
-self.jet = { G, P, inp, gy, save, step, draw, panel, spawn, begin, setWorld, arenaH, towers, arings, inTower, U, get world() { return world; }, get flares() { return flares; }, dropFlares, salvo, plan, startRound, buy, build, left, hurt, get orbs() { return orbs; }, get shots() { return shots; }, C, H, W, chunks, steer, level, read, get rockets() { return rockets; }, get foes() { return foes; }, time: n => { time = n; light(1); } };
+self.jet = { G, P, inp, gy, save, step, draw, panel, spawn, begin, setWorld, arenaH, towers, arings, inTower, U, get world() { return world; }, get flares() { return flares; }, dropFlares, salvo, laser, LASER, plan, startRound, buy, build, left, hurt, get orbs() { return orbs; }, get shots() { return shots; }, C, H, W, chunks, steer, level, read, get rockets() { return rockets; }, get foes() { return foes; }, time: n => { time = n; light(1); } };
 
 /* ---------- boot, keeping a flight across a page update ---------- */
 const KEEP = ['hull', 'fl', 'score', 'kills', 'decoy', 'rings', 'cash'];

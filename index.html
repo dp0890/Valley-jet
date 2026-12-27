@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Valley jet fighter</title>
-<meta name="claude:search" content="A 3D jet fighter arcade game played in a phone or desktop browser. The player tilts the phone to climb, dive and turn through a winding mountain valley, fires lasers and homing missiles, and drops flares that fool incoming missiles. Numbered rounds add more enemy jets, with a Dreadnought boss every fifth round and a shop for sci-fi upgrades between rounds. From round 11 it becomes a free-flying dogfight over a neon city. Three jets to unlock. Also called a flight shooter, canyon runner or gyroscope game.">
+<meta name="claude:search" content="A 3D jet fighter arcade game played in a phone or desktop browser. The player tilts the phone to climb, dive and turn through a winding mountain valley, fires a cannon, a recharging laser and homing missiles, and drops flares that fool incoming missiles. Numbered rounds add more enemy jets, with a Dreadnought boss every fifth round and a shop for sci-fi upgrades between rounds. From round 11 it becomes a free-flying dogfight over a neon city. Three jets to unlock. Also called a flight shooter, canyon runner or gyroscope game.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Valley Jet">
@@ -46,16 +46,19 @@ button{border:0;cursor:pointer;touch-action:manipulation}
 #flare{left:calc(var(--l) + 8px);width:104px;height:104px;background:var(--cream);color:#3a1c33;box-shadow:inset 0 0 0 5px #2a163022,0 5px 0 #a87b6d}
 #missile{right:calc(var(--r) + 134px);width:88px;height:88px;background:#5fe3d6;color:#10333a;box-shadow:inset 0 0 0 4px #ffffff50,0 5px 0 #2a8d85;font-size:15px}
 #missile.out{opacity:.5}
+#laser{--p:100%;right:calc(var(--r) + 18px);width:92px;height:92px;bottom:calc(var(--b) + 134px);background:#33204a;color:#7ff5e8;font-size:16px}
+#laser::before{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(#5fe3ff var(--p),#8d7bb055 0);-webkit-mask:radial-gradient(closest-side,transparent calc(100% - 7px),#000 calc(100% - 6px));mask:radial-gradient(closest-side,transparent calc(100% - 7px),#000 calc(100% - 6px))}
+#laser.out{color:#d9c9ea}#laser.hot{background:#5fe3ff;color:#10333a}
 #flare.now{animation:now .28s infinite alternate}
 #flare.out{opacity:.5}
 @keyframes now{to{background:var(--teal);transform:scale(1.1)}}
 .pips{display:flex;gap:4px;margin-top:4px}
 .pips i{width:9px;height:9px;border-radius:50%;box-shadow:inset 0 0 0 2px #3a1c33}
 .pips i.f{background:#3a1c33}
-.drag #flare{left:auto;right:calc(var(--r) + 18px);width:92px;height:92px;bottom:calc(var(--b) + 134px)}
-#flare .pips{gap:3px}#flare .pips i{width:8px;height:8px}
-@media (orientation:portrait){#missile{right:calc(var(--r) + 20px);bottom:calc(var(--b) + 142px)}.drag #flare{right:calc(var(--r) + 134px);bottom:calc(var(--b) + 10px)}}
-@media (orientation:landscape) and (max-height:330px){#fire{width:96px;height:96px}#missile{right:calc(var(--r) + 118px)}.drag #flare{width:84px;height:84px;bottom:calc(var(--b) + 116px)}}
+.drag #flare{left:auto;right:calc(var(--r) + 122px);width:88px;height:88px;bottom:calc(var(--b) + 110px)}
+#flare .pips{gap:2px}#flare .pips i{width:7px;height:7px}
+@media (orientation:portrait){#missile{right:calc(var(--r) + 20px);bottom:calc(var(--b) + 142px)}#laser{right:auto;left:calc(var(--l) + 14px)}.drag #laser{left:auto;right:calc(var(--r) + 122px);bottom:calc(var(--b) + 116px)}.drag #flare{right:calc(var(--r) + 134px);bottom:calc(var(--b) + 10px)}}
+@media (orientation:landscape) and (max-height:330px){#fire{width:96px;height:96px}#missile{right:calc(var(--r) + 118px);width:80px;height:80px}#laser{width:80px;height:80px;bottom:calc(var(--b) + 116px)}.drag #flare{width:80px;height:80px;right:calc(var(--r) + 106px);bottom:calc(var(--b) + 98px)}}
 #hit{inset:0;background:radial-gradient(closest-side,transparent 55%,#ff2b0b);opacity:0}
 
 .menu{isolation:isolate;position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;gap:12px;padding:calc(var(--t) + 12px) calc(var(--r) + 8px) calc(var(--b) + 8px) calc(var(--l) + 8px)}
@@ -117,6 +120,7 @@ dt{font-size:14px;color:#e2c6cf}dd{margin:0;font-size:24px;font-weight:700;font-
  <button id="pause" aria-label="Pause"><svg width="18" height="18" viewBox="0 0 18 18" fill="#fff3e4"><path d="M3 1h4v16H3zM11 1h4v16h-4z"/></svg></button>
   <button id="flare" class="act"><svg width="38" height="34" viewBox="0 0 38 34" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"><path d="M19 3v8M19 23v8M5 17h8M25 17h8M9 7l5 5M24 22l5 5M29 7l-5 5M14 22l-5 5"/></svg>Flares<span class="pips" id="pips"></span></button>
  <button id="missile" class="act"><svg width="30" height="30" viewBox="0 0 30 30" fill="currentColor"><path d="M27 3c-7 0-12 3-15 7l-6 1-3 5 5 1 5 5 1 5 5-3 1-6c4-3 7-8 7-15zM7 21l-4 6 6-4z"/></svg>Missiles<span class="pips" id="mpips"></span></button>
+ <button id="laser" class="act"><svg width="30" height="26" viewBox="0 0 30 26" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M3 23L19 7M27 2l-3 3M18 2v2M27 11h-2M8 26l5-5M1 18l5-5"/></svg><span id="ltxt">Laser</span></button>
  <button id="fire" class="act"><svg width="44" height="44" viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="3.6"><circle cx="22" cy="22" r="13"/><path d="M22 2v12M22 30v12M2 22h12M30 22h12"/></svg>Fire</button>
 </div>
 
@@ -142,7 +146,7 @@ dt{font-size:14px;color:#e2c6cf}dd{margin:0;font-size:24px;font-weight:700;font-
   <label for="fps">Frame rate<select id="fps"><option value="0">Hidden</option><option value="1">Shown</option></select></label>
   <label for="snd">Sound<select id="snd"><option value="1">On</option><option value="0">Off</option></select></label>
  </div>
- <div class="set"><p><b>Rounds.</b> Shoot down every jet to clear a round. The Dreadnought comes every fifth round. When its thin laser line finds you, move.</p><p><b>Dogfights.</b> From round 11 you fly free over a city and can turn all the way round. The round map shows who is behind you. Turn hard to shake them off.</p><p><b>Flares.</b> Drop them when the ring round a missile turns solid. Too early and it ignores them.</p><p><b>Fire.</b> Hold for guns or lasers. Shots go exactly where your nose points, so put the crosshair on the target. With a target locked, aim at the small teal circle to hit it as it moves.</p><p><b>Missiles.</b> They home in on the locked target, or the nearest one ahead. They reload on their own.</p><p><b>Salvage.</b> Earn it from kills and cleared rounds, then spend it on upgrades you keep.</p><p><b>Stay low.</b> Above the ridges, radar sends missiles from behind. Skimming the ground earns points.</p><p><b>Rings.</b> Fly through to repair the jet and refill flares and missiles.</p></div>
+ <div class="set"><p><b>Rounds.</b> Shoot down every jet to clear a round. The Dreadnought comes every fifth round. When its thin laser line finds you, move.</p><p><b>Dogfights.</b> From round 11 you fly free over a city and can turn all the way round. The round map shows who is behind you. Turn hard to shake them off.</p><p><b>Flares.</b> Drop them when the ring round a missile turns solid. Too early and it ignores them.</p><p><b>Fire.</b> Hold for the cannon. Shots go exactly where your nose points, so put the crosshair on the target. With a target locked, aim at the small teal circle to hit it as it moves.</p><p><b>Laser.</b> One tap fires a burst straight ahead for two to three seconds, then it takes 10 seconds to recharge. It hits hard and can shoot down missiles.</p><p><b>Missiles.</b> They home in on the locked target, or the nearest one ahead. They reload on their own.</p><p><b>Salvage.</b> Earn it from kills and cleared rounds, then spend it on upgrades you keep.</p><p><b>Stay low.</b> Above the ridges, radar sends missiles from behind. Skimming the ground earns points.</p><p><b>Rings.</b> Fly through to repair the jet and refill flares, missiles and the laser.</p></div>
 </div></div>
 
 <div class="sheet" id="over" hidden><div>
