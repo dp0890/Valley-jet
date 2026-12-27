@@ -1,6 +1,6 @@
 'use strict';
 {
-const VERSION = 7; // shown on the menu; raise it together with NAME in sw.js
+const VERSION = 8; // shown on the menu; raise it together with NAME in sw.js
 const T = THREE, $ = i => document.getElementById(i);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t;
 const smooth = (x, a, b) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
@@ -8,7 +8,7 @@ const ease = (k, dt) => 1 - Math.exp(-k * dt), R = (a = 1, b = 0) => b + Math.ra
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 
 /* ---------- saved settings ---------- */
-const save = { best: 0, jet: 0, mode: 'tilt', diff: 1, sens: 1, inv: 1, snd: 1, seen: 0, cash: 0, reach: 1, start: 1, fps: 0, tip: 0, med: {}, up: { gun: 0, msl: 0, shd: 0, eng: 0, hul: 0, flr: 0 } };
+const save = { best: 0, jet: 0, mode: 'tilt', diff: 1, sens: 1, inv: 1, snd: 1, seen: 0, cash: 0, reach: 1, start: 1, fps: 0, gfx: 'auto', res: 2, tip: 0, med: {}, up: { gun: 0, msl: 0, shd: 0, eng: 0, hul: 0, flr: 0 } };
 try { const old = JSON.parse(localStorage.getItem('valley-jet') || '{}'); Object.assign(save, old, { up: { ...save.up, ...old.up } }); } catch (e) {}
 const store = () => { try { localStorage.setItem('valley-jet', JSON.stringify(save)); } catch (e) {} };
 
@@ -49,12 +49,14 @@ function valleyH(x, s) {
 
 /* ---------- renderer ---------- */
 const cv = $('gl'), hud = $('hud'), hc = hud.getContext('2d');
-const gl = new T.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' });
+const gl = new T.WebGLRenderer({ canvas: cv, antialias: save.gfx !== 'smooth', powerPreference: 'high-performance' });
 const scene = new T.Scene(), cam = new T.PerspectiveCamera(60, 1, 1, 5000);
 scene.fog = new T.Fog(0xd99a83, 350, 2150);
 const sun = new T.DirectionalLight(0xffffff, 1), hemi = new T.HemisphereLight(0xffffff, 0x444444, 1);
 const sunDir = new T.Vector3(.55, .42, -.62).normalize(); sun.position.copy(sunDir); scene.add(sun, hemi);
-let vw = 1, vh = 1, dpr = 1, res = Math.min(devicePixelRatio || 1, 2);
+let vw = 1, vh = 1, dpr = 1, res = 1;
+const STEPS = [2, 1.7, 1.4, 1.15, .9], full = () => Math.min(devicePixelRatio || 1, 2);
+const pickRes = () => res = save.gfx === 'sharp' ? full() : save.gfx === 'smooth' ? Math.min(full(), 1.15) : Math.min(full(), save.res || 2); pickRes();
 function size() {
   vw = innerWidth || 1; vh = innerHeight || 1; dpr = Math.min(devicePixelRatio || 1, 2);
   gl.setPixelRatio(res); gl.setSize(vw, vh, false); hud.width = vw * dpr; hud.height = vh * dpr;
@@ -80,28 +82,30 @@ const TIMES = [
 ].map(a => ({ name: a[0], top: col(a[1]), hor: col(a[2]), sun: col(a[3]), si: a[4], hs: col(a[5]), hg: col(a[6]), hi: a[7], water: col(a[8]), star: a[9] }));
 const now = { top: TIMES[0].top.clone(), hor: TIMES[0].hor.clone(), sun: TIMES[0].sun.clone(), hs: TIMES[0].hs.clone(), hg: TIMES[0].hg.clone(), water: TIMES[0].water.clone(), si: TIMES[0].si, hi: TIMES[0].hi, star: 0 };
 let time = 0;
+const lit = () => { const u = landM.uniforms; u.ls.value.copy(now.sun).multiplyScalar(sun.intensity); u.lh.value.copy(now.hs).multiplyScalar(now.hi); u.lg.value.copy(now.hg).multiplyScalar(now.hi); u.near.value = scene.fog.near; };
 function light(k) {
   const t = TIMES[time];
   for (const c of ['top', 'hor', 'sun', 'hs', 'hg', 'water']) now[c].lerp(t[c], k);
   for (const c of ['si', 'hi', 'star']) now[c] = lerp(now[c], t[c], k);
-  scene.fog.color.copy(now.hor); sun.color.copy(now.sun); sun.intensity = now.si + U.fl.value * 1.2; hemi.color.copy(now.hs); hemi.groundColor.copy(now.hg); hemi.intensity = now.hi;
+  scene.fog.color.copy(now.hor); sun.color.copy(now.sun); sun.intensity = now.si + U.fl.value * 1.2; hemi.color.copy(now.hs); hemi.groundColor.copy(now.hg); hemi.intensity = now.hi; lit();
 }
 const U = { top: { value: now.top }, hor: { value: now.hor }, sunc: { value: now.sun }, water: { value: now.water }, star: { value: 0 }, sd: { value: sunDir }, t: { value: 0 }, eye: { value: new T.Vector3() }, far: { value: 2150 }, fl: { value: 0 } };
 const sky = new T.Mesh(new T.SphereGeometry(4000, 32, 20), new T.ShaderMaterial({
-  uniforms: U, side: T.BackSide, depthWrite: false, depthTest: false, fog: false,
+  uniforms: U, side: T.BackSide, depthWrite: false, fog: false,
   vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
   fragmentShader: `precision highp float;varying vec3 d;uniform vec3 top,hor,sunc,sd;uniform float star,fl;
   float hs(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
   void main(){vec3 v=normalize(d);float h=v.y,a=atan(v.x,-v.z);
   vec3 c=mix(hor,top,pow(clamp(h*1.25,0.,1.),.62));
   float m=max(dot(v,sd),0.);c+=sunc*(pow(m,9.)*.28+pow(m,70.)*.4);c=mix(c,sunc*1.1+.12,smoothstep(.9986,.9991,m));
-  float band=sin(a*3.+h*26.+sin(a*7.))*sin(a*5.-h*40.);c+=sunc*.07*smoothstep(.2,1.,band)*smoothstep(.05,.2,h)*smoothstep(.75,.3,h);
+  if(h>.05&&h<.75){float band=sin(a*3.+h*26.+sin(a*7.))*sin(a*5.-h*40.);c+=sunc*.07*smoothstep(.2,1.,band)*smoothstep(.05,.2,h)*smoothstep(.75,.3,h);}
   if(star>.01&&h>.05){vec2 g=vec2(a*60.,h*70.);vec2 i=floor(g);float r=hs(i);c+=star*step(.965,r)*smoothstep(.35,.05,length(fract(g)-.5))*r;}
-  float r1=.17+.05*sin(a*4.+1.)+.045*abs(sin(a*9.))+.02*abs(sin(a*23.+2.)),r2=.1+.05*abs(sin(a*6.+2.))+.025*abs(sin(a*17.));
-  c=mix(c,mix(hor,top,.3),smoothstep(r1+.004,r1-.004,h)*.75);c=mix(c,mix(hor,top,.14),smoothstep(r2+.004,r2-.004,h)*.85);
+  if(h<.3){float r1=.17+.05*sin(a*4.+1.)+.045*abs(sin(a*9.))+.02*abs(sin(a*23.+2.)),r2=.1+.05*abs(sin(a*6.+2.))+.025*abs(sin(a*17.));
+  c=mix(c,mix(hor,top,.3),smoothstep(r1+.004,r1-.004,h)*.75);c=mix(c,mix(hor,top,.14),smoothstep(r2+.004,r2-.004,h)*.85);}
   c+=fl*vec3(.7,.8,1.)*(.3+.7*smoothstep(.7,0.,h));
   gl_FragColor=vec4(c,1.);}`
-})); sky.renderOrder = -10; sky.frustumCulled = false; scene.add(sky);
+})); sky.renderOrder = 4; // after the land, so only the visible part is painted
+ sky.frustumCulled = false; scene.add(sky);
 const water = new T.Mesh(new T.PlaneGeometry(900, 5200).rotateX(-Math.PI / 2), new T.ShaderMaterial({
   uniforms: U,
   vertexShader: 'varying vec3 w;void main(){vec4 p=modelMatrix*vec4(position,1.);w=p.xyz;gl_Position=projectionMatrix*viewMatrix*p;}',
@@ -112,7 +116,7 @@ const water = new T.Mesh(new T.PlaneGeometry(900, 5200).rotateX(-Math.PI / 2), n
   float s=pow(max(dot(reflect(-e,n),sd),0.),60.);c+=sunc*s*.9;
   float foam=smoothstep(1.75,2.,sin(q.x*.9+sin(q.y*.35))+sin(q.y*.22+t*3.));c+=foam*.12*fade;
   c=mix(c,hor,smoothstep(350.,far,dist));gl_FragColor=vec4(c,1.);}`
-})); water.frustumCulled = false; scene.add(water);
+})); water.frustumCulled = false; water.renderOrder = 3; scene.add(water);
 
 /* ---------- model builder ---------- */
 class Build {
@@ -215,12 +219,15 @@ const NC = COLS.length, NV = NC * (ROWS + 1), idx = [];
 for (let r = 0; r < ROWS; r++) for (let c = 0; c < NC - 1; c++) { const a = r * NC + c; idx.push(a, a + 1, a + NC, a + 1, a + NC + 1, a + NC); }
 const ringGeo = new T.TorusGeometry(14, .75, 6, 24), ringMat = new T.MeshBasicMaterial({ color: 0x7ff5e8 });
 const PK = ['sand', 'grass', 'dry', 'rock', 'rock2', 'snow'], pal = {}, tc = new T.Color(); for (const g of REGIONS) g.pal = Object.fromEntries(g.pal.map((c, i) => [PK[i], col(c)])); Object.assign(pal, RG.pal);
-const treeM = matte.clone(), stoneM = matte.clone();
+const treeM = matte.clone(), stoneM = matte.clone(), landM = new T.ShaderMaterial({ // same look as the standard material, a fraction of the work per pixel
+  uniforms: { ls: { value: new T.Color() }, lh: { value: new T.Color() }, lg: { value: new T.Color() }, sd: U.sd, eye: U.eye, hor: U.hor, near: { value: 350 }, far: U.far },
+  vertexShader: 'attribute vec3 color;varying vec3 c,q;varying float d;uniform vec3 eye;void main(){c=color;vec4 w=modelMatrix*vec4(position,1.);q=w.xyz-eye;vec4 m=viewMatrix*w;d=-m.z;gl_Position=projectionMatrix*m;}',
+  fragmentShader: 'precision highp float;varying vec3 c,q;varying float d;uniform vec3 ls,lh,lg,sd,hor;uniform float near,far;void main(){vec3 n=normalize(cross(dFdx(q),dFdy(q)));gl_FragColor=vec4(mix(c*(ls*max(dot(n,sd),0.)+mix(lg,lh,n.y*.5+.5)),hor,smoothstep(near,far,d)),1.);}' });
 const chunks = [], M4 = new T.Matrix4(), V = () => new T.Vector3(), v1 = V(), v2 = V(), v3 = V(), Q = new T.Quaternion(), E = new T.Euler();
 class Chunk {
   constructor() {
     this.g = new T.BufferGeometry(); this.g.setAttribute('position', new T.BufferAttribute(new Float32Array(NV * 3), 3)); this.g.setAttribute('normal', new T.BufferAttribute(new Float32Array(NV * 3), 3)); this.g.setAttribute('color', new T.BufferAttribute(new Float32Array(NV * 3), 3)); this.g.setIndex(idx);
-    this.m = new T.Mesh(this.g, matte); this.m.frustumCulled = false; this.trees = new T.InstancedMesh(treeGeo, treeM, 90); this.trees.frustumCulled = false;
+    this.m = new T.Mesh(this.g, landM); this.m.frustumCulled = false; this.trees = new T.InstancedMesh(treeGeo, treeM, 90); this.trees.frustumCulled = false;
     this.root = new T.Group(); this.root.add(this.m, this.trees); this.rocks = [0, 1].map(() => { const r = new T.Mesh(rockGeo, stoneM); this.root.add(r); return r; });
     this.ring = new T.Mesh(ringGeo, ringMat); this.root.add(this.ring); scene.add(this.root); this.i = -1e9; this.pillars = [];
   }
@@ -287,8 +294,8 @@ function paintArena() { // ground, colours, trees and rings for the current regi
 }
 function buildArena() {
   arena = new T.Group(); const ix = []; for (let j = 0, n = 0; j < AN; j++) for (let i = 0; i < AN; i++, n++) if (i < AN - 1 && j < AN - 1) ix.push(n, n + AN, n + 1, n + 1, n + AN, n + AN + 1);
-  const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array(AN * AN * 3), 3)); g.setAttribute('color', new T.BufferAttribute(new Float32Array(AN * AN * 3), 3)); g.setIndex(ix); land = new T.Mesh(g, matte); land.frustumCulled = false; arena.add(land);
-  const lake = new T.Mesh(new T.PlaneGeometry(2200, 2200).rotateX(-Math.PI / 2), water.material); lake.frustumCulled = false; arena.add(lake); lakeM = lake;
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array(AN * AN * 3), 3)); g.setAttribute('color', new T.BufferAttribute(new Float32Array(AN * AN * 3), 3)); g.setIndex(ix); land = new T.Mesh(g, landM); land.frustumCulled = false; arena.add(land);
+  const lake = new T.Mesh(new T.PlaneGeometry(2200, 2200).rotateX(-Math.PI / 2), water.material); lake.frustumCulled = false; lake.renderOrder = 3; arena.add(lake); lakeM = lake;
   for (let a = -7; a <= 7; a++) for (let b = -7; b <= 7; b++) { const x = a * 84, z = b * 84, d = Math.hypot(x, z), k = h2(a + 50, b + 80); if (d > CITY - 30 || k < .24 || a === 0 || b === 0) continue; const h = 24 + 135 * Math.pow(1 - d / CITY, .8) * (.35 + .75 * h2(a + 9, b + 31)) + k * 14; towers.push({ x, z, w: 14 + 9 * h2(a, b + 7), d: 14 + 9 * h2(a + 3, b), top: 8 + h, h }); }
   const cn = document.createElement('canvas'); cn.width = 64; cn.height = 256; const x2 = cn.getContext('2d'); x2.fillStyle = '#000'; x2.fillRect(0, 0, 64, 256); for (let y = 4; y < 252; y += 8) for (let x = 4; x < 60; x += 8) { const k = h2(x, y); if (k > .5) { x2.fillStyle = k > .93 ? '#ff6fb5' : k > .8 ? '#7ff5e8' : '#ffd9a0'; x2.globalAlpha = .35 + .65 * h2(y, x); x2.fillRect(x, y, 4, 5); } }
   const glowT = new T.CanvasTexture(cn), wall = new T.MeshLambertMaterial({ color: 0x6b5a7c, emissive: 0xffffff, emissiveMap: glowT, emissiveIntensity: .85 }), box = new T.BoxGeometry(1, 1, 1), tm = new T.InstancedMesh(box, wall, towers.length), cap = new T.InstancedMesh(box, new T.MeshBasicMaterial({ color: 0xffffff }), towers.length);
@@ -337,7 +344,7 @@ class Puffs {
     this.u = { scale: { value: 400 } };
     const m = new T.Points(g, new T.ShaderMaterial({
       uniforms: this.u, transparent: true, depthWrite: false, blending: add ? T.AdditiveBlending : T.NormalBlending,
-      vertexShader: 'attribute vec4 tint;attribute float sz;varying vec4 c;uniform float scale;void main(){c=tint;vec4 p=modelViewMatrix*vec4(position,1.);gl_PointSize=min(sz*scale/max(-p.z,1.),420.);gl_Position=projectionMatrix*p;if(sz<=0.)gl_Position=vec4(9.,9.,9.,1.);}',
+      vertexShader: 'attribute vec4 tint;attribute float sz;varying vec4 c;uniform float scale;void main(){c=tint;vec4 p=modelViewMatrix*vec4(position,1.);gl_PointSize=min(sz*scale/max(-p.z,1.),300.);gl_Position=projectionMatrix*p;if(sz<=0.)gl_Position=vec4(9.,9.,9.,1.);}',
       fragmentShader: add ? 'varying vec4 c;void main(){float d=length(gl_PointCoord-.5)*2.;float a=max(0.,1.-d);gl_FragColor=vec4(mix(c.rgb,vec3(1.),a*a*.7),c.a*a*a*1.6);}' : 'varying vec4 c;void main(){float d=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(c.rgb*(1.12-gl_PointCoord.y*.35),c.a*smoothstep(1.,.35,d));}'
     })); m.frustumCulled = false; m.renderOrder = add ? 6 : 5; scene.add(m);
   }
@@ -849,8 +856,9 @@ function proj(p) { pr.copy(p).applyMatrix4(cam.matrixWorldInverse); const back =
 function ink(c, w, fn) { hc.lineWidth = w + 2.5; hc.strokeStyle = '#2a1630a0'; hc.beginPath(); fn(); hc.stroke(); hc.lineWidth = w; hc.strokeStyle = c; hc.beginPath(); fn(); hc.stroke(); }
 function word(s, x, y, c) { hc.font = "700 14px 'Saira Semi Condensed',sans-serif"; hc.textAlign = 'center'; hc.lineWidth = 3.5; hc.strokeStyle = '#2a1630b0'; hc.strokeText(s, x, y); hc.fillStyle = c; hc.fillText(s, x, y); }
 function arrow(x, y, a, c, k) { hc.save(); hc.translate(x, y); hc.rotate(a); hc.scale(k, k); hc.beginPath(); hc.moveTo(20, 0); hc.lineTo(-10, -14); hc.lineTo(-4, 0); hc.lineTo(-10, 14); hc.closePath(); hc.lineWidth = 4; hc.strokeStyle = '#2a1630b0'; hc.stroke(); hc.fillStyle = c; hc.fill(); hc.restore(); }
+let topBox = null;
 function map() { // heading-up radar
-  const box = $('topl').getBoundingClientRect(), R0 = clamp((vh - 248) / 2, 26, 46), x0 = box.left + R0 + 2, y0 = box.bottom + R0 + 3, k = R0 / 1500, c = Math.cos(P.yaw), s = Math.sin(P.yaw);
+  if (!topBox || topBox.w !== vw || topBox.h !== vh || topBox.s !== $('shbox').hidden) { const b = $('topl').getBoundingClientRect(); topBox = { w: vw, h: vh, s: $('shbox').hidden, left: b.left, bottom: b.bottom }; } const box = topBox, R0 = clamp((vh - 248) / 2, 26, 46), x0 = box.left + R0 + 2, y0 = box.bottom + R0 + 3, k = R0 / 1500, c = Math.cos(P.yaw), s = Math.sin(P.yaw);
   hc.save(); hc.beginPath(); hc.arc(x0, y0, R0, 0, 7); hc.fillStyle = '#2a1630b0'; hc.fill(); hc.lineWidth = 2; hc.strokeStyle = '#7ff5e8'; hc.stroke(); hc.clip();
   const at = (x, z) => { const dx = x - P.x, dz = z + P.s; return [x0 + (dx * c + dz * s) * k, y0 + (-dx * s + dz * c) * k]; }, dot = (x, z, r, f) => { const q = at(x, z), l = Math.hypot(q[0] - x0, q[1] - y0), m = l > R0 - 4 ? (R0 - 4) / l : 1; hc.fillStyle = f; hc.beginPath(); hc.arc(x0 + (q[0] - x0) * m, y0 + (q[1] - y0) * m, r, 0, 7); hc.fill(); };
   const o = at(0, 0); hc.fillStyle = '#8d7bb0'; hc.beginPath(); hc.arc(o[0], o[1], CITY * k, 0, 7); hc.fill(); hc.strokeStyle = '#ffb060'; hc.lineWidth = 1.5; hc.beginPath(); hc.arc(o[0], o[1], EDGE * k, 0, 7); hc.stroke();
@@ -889,11 +897,11 @@ function panel(dt) {
   const h = Math.round(G.hull / G.jet.hull * 100); if (shown.h !== h) { shown.h = h; $('hull').style.width = h + '%'; $('hull').classList.toggle('low', h < 35); }
   const k = G.fl + '/' + G.jet.flares; if (shown.f !== k) { shown.f = k; $('pips').innerHTML = Array.from({ length: G.jet.flares }, (_, i) => `<i class="${i < G.fl ? 'f' : ''}"></i>`).join(''); $('flare').classList.toggle('out', !G.fl); $('flare').setAttribute('aria-label', `Flares, ${G.fl} left`); }
   const inf = G.slow > 0, m = (inf ? 'all' : G.ms) + '/' + G.jet.msl; if (shown.m !== m) { shown.m = m; $('mpips').innerHTML = Array.from({ length: G.jet.msl }, (_, i) => `<i class="${inf || i < G.ms ? 'f' : ''}"></i>`).join(''); $('missile').classList.toggle('out', !G.ms && !inf); $('missile').setAttribute('aria-label', inf ? 'Homing missiles, unlimited' : `Homing missiles, ${G.ms} left`); }
-  const lon = G.lz > 0, ln = lon ? 'Firing' : G.lc > 0 ? Math.ceil(G.lc) + ' s' : 'Laser', lp = lon ? G.lz / LASER.burst[G.jet.gun] : 1 - G.lc / LASER.wait; put('ltxt', ln); $('laser').style.setProperty('--p', Math.round(lp * 100) + '%'); if (shown.l !== ln) { shown.l = ln; $('laser').classList.toggle('out', !lon && G.lc > 0); $('laser').classList.toggle('hot', lon); $('laser').setAttribute('aria-label', lon ? 'Laser firing' : G.lc > 0 ? 'Laser recharging' : 'Laser ready'); }
+  const lon = G.lz > 0, ln = lon ? 'Firing' : G.lc > 0 ? Math.ceil(G.lc) + ' s' : 'Laser', lp = lon ? G.lz / LASER.burst[G.jet.gun] : 1 - G.lc / LASER.wait; put('ltxt', ln); const lq = Math.round(lp * 50) * 2 + '%'; if (shown.lq !== lq) { shown.lq = lq; $('laser').style.setProperty('--p', lq); } if (shown.l !== ln) { shown.l = ln; $('laser').classList.toggle('out', !lon && G.lc > 0); $('laser').classList.toggle('hot', lon); $('laser').setAttribute('aria-label', lon ? 'Laser firing' : G.lc > 0 ? 'Laser recharging' : 'Laser ready'); }
   const sh = G.jet.shield ? Math.round(G.sh / G.jet.shield * 100) : -1; if (shown.s !== sh) { shown.s = sh; $('shbox').hidden = sh < 0; $('sh').style.width = Math.max(0, sh) + '%'; }
   put('rnd', `Round ${G.round}`); put('lft', goal());
-  const so = G.slow > 0, sr = !so && G.sm >= 1; put('stxt', so ? Math.ceil(G.slow) + ' s' : 'Slow-mo'); $('slow').style.setProperty('--p', Math.round((so ? G.slow / 5 : G.sm) * 100) + '%'); if (shown.so !== so + '' + sr) { shown.so = so + '' + sr; $('slow').classList.toggle('out', !so && !sr); $('slow').classList.toggle('hot', so); $('slow').classList.toggle('rdy', sr); $('slowv').classList.toggle('on', so); $('slow').setAttribute('aria-label', so ? 'Slow motion on' : sr ? 'Slow motion ready' : 'Slow motion charging'); }
-  G.flash = Math.max(0, G.flash - dt * 2.4); $('hit').style.opacity = G.flash * .75; if (msgT > 0 && (msgT -= dt) <= 0) $('msg').textContent = '';
+  const so = G.slow > 0, sr = !so && G.sm >= 1; put('stxt', so ? Math.ceil(G.slow) + ' s' : 'Slow-mo'); const sq = Math.round((so ? G.slow / 5 : G.sm) * 50) * 2 + '%'; if (shown.sq !== sq) { shown.sq = sq; $('slow').style.setProperty('--p', sq); } if (shown.so !== so + '' + sr) { shown.so = so + '' + sr; $('slow').classList.toggle('out', !so && !sr); $('slow').classList.toggle('hot', so); $('slow').classList.toggle('rdy', sr); $('slowv').classList.toggle('on', so); $('slow').setAttribute('aria-label', so ? 'Slow motion on' : sr ? 'Slow motion ready' : 'Slow motion charging'); }
+  G.flash = Math.max(0, G.flash - dt * 2.4); const fo = (G.flash * .75).toFixed(2); if (shown.fo !== fo) { shown.fo = fo; $('hit').style.opacity = fo; } if (msgT > 0 && (msgT -= dt) <= 0) $('msg').textContent = '';
 }
 
 /* ---------- screens ---------- */
@@ -926,12 +934,12 @@ $('cards').onclick = e => { const c = e.target.closest('.card'); if (c) { audio(
 $('next').onclick = () => { audio(); if (shopFrom !== 'menu') nextRound(); else menu(); };
 $('shopquit').onclick = () => { G.paused = false; G.why = ''; finish(); }; $('ups').onclick = $('ups2').onclick = () => { audio(); openShop(); };
 let fromMenu = false;
-function sheet(m) { fromMenu = m; $('sheett').textContent = m ? 'Settings' : 'Paused'; $('resume').textContent = m ? 'Done' : 'Resume'; $('quit').hidden = m; $('level').hidden = !gy.live; const st = $('start'); st.innerHTML = Array.from({ length: Math.ceil(save.reach / 5) }, (_, i) => `<option value="${i * 5 + 1}">Round ${i * 5 + 1}</option>`).join(''); $('startl').hidden = !m || save.reach < 6; st.value = save.start; for (const k of ['mode', 'diff', 'sens', 'inv', 'snd']) $(k).value = save[k]; if (eng) eng.gain.value = 0; show('sheet'); }
+function sheet(m) { fromMenu = m; idle = []; $('fpsn').textContent = 'Checking what your phone allows'; $('sheett').textContent = m ? 'Settings' : 'Paused'; $('resume').textContent = m ? 'Done' : 'Resume'; $('quit').hidden = m; $('level').hidden = !gy.live; const st = $('start'); st.innerHTML = Array.from({ length: Math.ceil(save.reach / 5) }, (_, i) => `<option value="${i * 5 + 1}">Round ${i * 5 + 1}</option>`).join(''); $('startl').hidden = !m || save.reach < 6; st.value = save.start; for (const k of ['mode', 'diff', 'sens', 'inv', 'snd']) $(k).value = save[k]; if (eng) eng.gain.value = 0; show('sheet'); }
 const pauseIt = () => { if (G.on && !G.paused && !G.dead) { G.paused = true; inp.fire = false; inp.drag = null; sheet(false); } };
 $('opts').onclick = () => sheet(true); $('pause').onclick = pauseIt; $('level').onclick = () => { pickAngle(); level(); $('level').textContent = 'Level set'; setTimeout(() => $('level').textContent = 'Set current tilt as level', 1200); };
 $('resume').onclick = async () => { audio(); if (fromMenu) return menu(); if (touch && save.mode !== 'drag' && !gy.live) await askTilt(); if (gy.live) { pickAngle(); level(); } G.paused = false; inp.mouse = null; P.safe = 1.5; show('play'); };
 $('quit').onclick = () => { G.paused = false; G.why = ''; finish(); }; $('again').onclick = () => { audio(); begin(); }; $('home').onclick = menu;
-$('fps').value = save.fps; $('fpsv').hidden = !save.fps; $('fps').oninput = e => { save.fps = +e.target.value; $('fpsv').hidden = !save.fps; store(); };
+$('fps').value = save.fps; $('gfx').value = save.gfx; $('gfx').oninput = e => { save.gfx = e.target.value; save.res = 2; store(); pickRes(); size(); }; $('fpsv').hidden = !save.fps; $('fps').oninput = e => { save.fps = +e.target.value; $('fpsv').hidden = !save.fps; store(); };
 $('start').oninput = e => { save.start = +e.target.value; store(); };
 for (const k of ['mode', 'diff', 'sens', 'inv', 'snd']) $(k).oninput = e => { save[k] = k === 'mode' ? e.target.value : +e.target.value; store(); if (k === 'mode') { skipTilt = false; note(''); } if (k === 'snd' && master) master.gain.value = save.snd ? .5 : 0; };
 
@@ -949,19 +957,30 @@ addEventListener('keydown', e => { if (!G.on || G.paused) return; if (/^(Arrow|S
 document.addEventListener('visibilitychange', () => { if (document.hidden) { pauseIt(); if (AC) AC.suspend(); } else if (AC) AC.resume(); });
 
 /* ---------- loop ---------- */
-let last = 0, slow = 0, frames = 0;
+let last = 0, slow = 0, frames = 0, idle = [], cap = 0, boot = 34;
 const draw = () => { glow.u.scale.value = smoke.u.scale.value = vh * res / (2 * Math.tan(cam.fov * D2R / 2)); gl.render(scene, cam); drawHud(); };
+const capped = () => cap > 27; // the phone itself only offers about 30 frames a second
+function capNote() { $('fpsn').textContent = !cap ? 'Checking what your phone allows' : capped() ? `Your phone is holding this page to ${Math.round(1000 / cap)} a second. Turn off Low Power Mode in the iPhone's Battery settings, and let the phone cool if it is warm.${self !== top ? ' Opening the game on its own site, not inside claude.ai, can also help.' : ''}` : `Your phone allows ${Math.round(1000 / cap)} a second here.`; }
+function probe(gap) { // with nothing being drawn, the gap between frames is the phone's own limit
+  if (gap <= 0 || gap > 200) return; idle.push(gap); if (idle.length < 24) return; const a = idle.slice(4).sort((x, y) => x - y); cap = a[a.length >> 1]; idle = []; capNote();
+}
+function tune(ms) { // called about once a second in flight
+  if (save.gfx !== 'auto' || ms < 21 || capped()) return; const n = STEPS.find(q => q < res - .05); if (n) { res = save.res = n; store(); size(); }
+}
 function loop(t) {
-  requestAnimationFrame(loop); if (self.jetTest) return; const dt = Math.min(.05, (t - last) / 1000 || .016); if (G.paused) { last = t; return; } if (t - last > 0) { frames++; slow += Math.min(t - last, 80); } last = t;
-  if (frames % 35 === 0 && save.fps) $('fpsv').textContent = Math.round(1000 * frames / slow) + ' fps';
-  if (frames === 70) { if (slow / 70 > 24 && res > .8) { res = Math.max(.75, res - .3); size(); } frames = slow = 0; }
+  requestAnimationFrame(loop); if (self.jetTest) return; const gap = t - last, dt = Math.min(.05, gap / 1000 || .016); last = t;
+  if (boot > 0) { boot--; probe(boot < 28 ? gap : 0); return; }
+  if (G.paused || !$('sheet').hidden) { probe(gap); frames = slow = 0; return; } idle = [];
+  if (gap > 0) { frames++; slow += Math.min(gap, 80); }
+  if (frames >= 60) { const ms = slow / frames; if (save.fps) $('fpsv').textContent = Math.round(1000 / ms) + ' fps' + (capped() && ms > 27 ? ', phone limit' : ''); if (G.on) tune(ms); frames = slow = 0; }
   step(dt); if (G.on) panel(dt); draw();
 }
-self.jet = { G, P, inp, gy, save, step, draw, panel, spawn, begin, setWorld, arenaH, towers, arings, inTower, U, get world() { return world; }, get flares() { return flares; }, dropFlares, salvo, laser, LASER, roll, slowmo, charge, par, brief, goal, endRound, setRegion, setWeather, REGIONS, get RG() { return RG; }, get wx() { return wx; }, kill, plan, startRound, buy, build, left, hurt, get orbs() { return orbs; }, get shots() { return shots; }, C, H, W, chunks, steer, level, read, get rockets() { return rockets; }, get foes() { return foes; }, time: n => { time = n; light(1); } };
+self.jet = { G, P, inp, gy, save, step, draw, panel, spawn, begin, setWorld, arenaH, towers, arings, inTower, U, get world() { return world; }, get flares() { return flares; }, dropFlares, salvo, laser, LASER, roll, slowmo, charge, par, brief, probe, tune, get cap() { return cap; }, set cap(v) { cap = v; }, get res() { return res; }, info: gl.info, scene, size, set res(v) { res = v; size(); }, goal, endRound, setRegion, setWeather, REGIONS, get RG() { return RG; }, get wx() { return wx; }, kill, plan, startRound, buy, build, left, hurt, get orbs() { return orbs; }, get shots() { return shots; }, C, H, W, chunks, steer, level, read, get rockets() { return rockets; }, get foes() { return foes; }, time: n => { time = n; light(1); } };
 
 /* ---------- boot, keeping a flight across a page update ---------- */
 const KEEP = ['hull', 'fl', 'score', 'kills', 'decoy', 'rings', 'cash'];
 function start(d) {
+  if (save.gfx === 'auto' && save.res < 2) { save.res = STEPS[Math.max(0, STEPS.indexOf(save.res) - 1)] || 2; pickRes(); size(); } // try one step sharper each visit
   P.s = 700; P.x = C(700); terrain(true); light(1); menu(); requestAnimationFrame(loop);
   if (d && d.run) { save.jet = d.run.jet; begin(); for (const k of KEEP) G[k] = d.run[k]; G.dist = d.run.dist || 0; P.s = d.run.s; P.x = C(P.s); startRound(Math.max(1, d.run.round | 0)); light(1); terrain(true); G.paused = true; step(.001); panel(0); draw(); sheet(false); }
 }
