@@ -1,6 +1,6 @@
 'use strict';
 {
-const VERSION = 12; // shown on the menu; raise it together with NAME in sw.js
+const VERSION = 13; // shown on the menu; raise it together with NAME in sw.js
 const T = THREE, $ = i => document.getElementById(i);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t;
 const smooth = (x, a, b) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
@@ -8,7 +8,7 @@ const ease = (k, dt) => 1 - Math.exp(-k * dt), R = (a = 1, b = 0) => b + Math.ra
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 
 /* ---------- saved settings ---------- */
-const save = { best: 0, jet: 0, mode: 'tilt', diff: 1, sens: 1, inv: 1, snd: 1, seen: 0, cash: 0, reach: 1, start: 1, fps: 0, gfx: 'auto', lv: 3, fx: { nrm: 1, rgh: 1, ao: 1, hdr: 1, shd: 1, ref: 1, sss: 1, vol: 1, mb: 1, grd: 1, prt: 1 }, tip: 0, med: {}, up: { gun: 0, msl: 0, shd: 0, eng: 0, hul: 0, flr: 0 } };
+const save = { best: 0, jet: 0, mode: 'tilt', diff: 1, sens: 1, inv: 1, snd: 1, seen: 0, cash: 0, reach: 1, start: 1, fps: 0, gfx: 'auto', lv: 3, tk: 1, fx: { nrm: 1, rgh: 1, ao: 1, hdr: 1, shd: 1, ref: 1, sss: 1, vol: 1, mb: 1, grd: 1, prt: 1 }, tip: 0, med: {}, up: { gun: 0, msl: 0, shd: 0, eng: 0, hul: 0, flr: 0 } };
 try { const old = JSON.parse(localStorage.getItem('valley-jet') || '{}'); Object.assign(save, old, { up: { ...save.up, ...old.up }, fx: { ...save.fx, ...old.fx } }); } catch (e) {}
 const store = () => { try { localStorage.setItem('valley-jet', JSON.stringify(save)); } catch (e) {} };
 
@@ -497,13 +497,14 @@ let arena = null;
 function arenaShape(x, z) {
   const d = Math.hypot(x, z), town = smooth(d, CITY + 320, CITY), lake = smooth(Math.hypot(x + 2150, z - 600), 960, 620), hill = noise(x / 800 + 7, z / 800 + 3);
   let h = 9 + 34 * noise(x / 340, z / 340) + 260 * smooth(hill, .55, .95); if (RG.mesa) h = terrace(h, 1); if (RG.sea) h -= 34; h = lerp(h, 10, town); h = lerp(h, -9, lake);
+  const ax = Math.abs(x - HX), az = Math.abs(z - HZ), lane = smooth(ax, 780, 340); if (RG.sea) h = lerp(h, Math.min(h, -14), lane * smooth(az, 3000, 2500)); else { h = lerp(h, Math.min(h, 12 + Math.max(0, az - 900) * .03), lane); h = lerp(h, 12, smooth(ax, 540, 345) * smooth(az, 1250, 950)); } // level ground and clear air for the runway
   const n = 1 - Math.abs(2 * noise(x / 720 + 40, z / 720) - 1); return h + smooth(d, EDGE, ASZ * .95) * (620 + 860 * n * n + 110 * noise(x / 170, z / 170));
 }
 function arenaH(x, z) { // reads the same triangles that are drawn
   const u = clamp((x + ASZ) / ACELL, 0, AN - 1.001), w = clamp((z + ASZ) / ACELL, 0, AN - 1.001), i = u | 0, j = w | 0, f = u - i, g = w - j, k = j * AN + i, a = aH[k], b = aH[k + 1], c = aH[k + AN], d = aH[k + AN + 1];
   return f + g < 1 ? a + (b - a) * f + (c - a) * g : d + (c - d) * (1 - f) + (b - d) * (1 - g);
 }
-const inTower = (x, y, z, m) => { if (Math.abs(x) > CITY + 60 || Math.abs(z) > CITY + 60 || y > TALL) return null; for (const t of towers) if (Math.abs(x - t.x) < t.w + m && Math.abs(z - t.z) < t.d + m && y < t.top + m) return t; return null; };
+const inTower = (x, y, z, m) => { if (Math.abs(x - HX) < 330 && Math.abs(z - HZ) < 760) { for (const t of HOME.boxes) if (Math.abs(x - t.x) < t.w + m && Math.abs(z - t.z) < t.d + m && y < t.top + m) return t; return null; } if (Math.abs(x) > CITY + 60 || Math.abs(z) > CITY + 60 || y > TALL) return null; for (const t of towers) if (Math.abs(x - t.x) < t.w + m && Math.abs(z - t.z) < t.d + m && y < t.top + m) return t; return null; };
 let land, lakeM, grove;
 function paintArena() { // ground, colours, trees and rings for the current region
   arenaR = RG; const pos = land.geometry.attributes.position.array, co = land.geometry.attributes.color.array;
@@ -515,8 +516,8 @@ function paintArena() { // ground, colours, trees and rings for the current regi
   const g = land.geometry, O = g.attributes.occ.array; for (let j = 0; j < AN; j++) for (let i = 0; i < AN; i++) { const at = (a, b) => aH[clamp(b, 0, AN - 1) * AN + clamp(a, 0, AN - 1)], y = at(i, j); let o = 0; for (const q of [1, 3]) for (const [a, b] of [[q, 0], [-q, 0], [0, q], [0, -q]]) o += clamp((at(i + a, j + b) - y) / (q * ACELL), 0, 1.5); O[j * AN + i] = clamp(1.03 - o * .16, .45, 1); }
   g.attributes.position.needsUpdate = g.attributes.color.needsUpdate = g.attributes.occ.needsUpdate = true; g.computeVertexNormals();
   lakeM.scale.set(RG.sea ? 5.2 : 1, 1, RG.sea ? 5.2 : 1); lakeM.position.set(RG.sea ? 0 : -2150, 0, RG.sea ? 0 : 600); let k = 0;
-  for (let i = 0; k < 760 * RG.trees && i < 6000; i++) { const a = h2(i, 5) * 6.283, d = CITY + 150 + Math.pow(h2(i, 6), .75) * 3000, x = Math.cos(a) * d, z = Math.sin(a) * d, y = arenaH(x, z), c = 1.9 + h2(i, 7) * 2.6; if (y > 4 && y < 220) { M4.compose(v1.set(x, y - 1, z), Q.identity(), v2.set(c, c, c)); grove.setMatrixAt(k++, M4); } }
-  grove.count = k; grove.instanceMatrix.needsUpdate = true; for (const g of arings) g.m.position.y = Math.max(0, arenaH(g.m.position.x, g.m.position.z)) + 150;
+  for (let i = 0; k < 760 * RG.trees && i < 6000; i++) { const a = h2(i, 5) * 6.283, d = CITY + 150 + Math.pow(h2(i, 6), .75) * 3000, x = Math.cos(a) * d, z = Math.sin(a) * d, y = arenaH(x, z), c = 1.9 + h2(i, 7) * 2.6; if (y > 4 && y < 220 && !nearHome(x, z, 0)) { M4.compose(v1.set(x, y - 1, z), Q.identity(), v2.set(c, c, c)); grove.setMatrixAt(k++, M4); } }
+  grove.count = k; grove.instanceMatrix.needsUpdate = true; for (const g of arings) g.m.position.y = Math.max(0, arenaH(g.m.position.x, g.m.position.z)) + 150; setHome();
 }
 function buildArena() {
   arena = new T.Group(); const ix = []; for (let j = 0, n = 0; j < AN; j++) for (let i = 0; i < AN; i++, n++) if (i < AN - 1 && j < AN - 1) ix.push(n, n + AN, n + 1, n + 1, n + AN, n + AN + 1);
@@ -528,8 +529,79 @@ function buildArena() {
   towers.forEach((t, i) => { M4.compose(v1.set(t.x, 8 + t.h / 2 - 3, t.z), Q.identity(), v2.set(t.w * 2, t.h + 6, t.d * 2)); tm.setMatrixAt(i, M4); M4.compose(v1.set(t.x, t.top + .6, t.z), Q, v2.set(t.w * 2 + 1.4, 1.5, t.d * 2 + 1.4)); cap.setMatrixAt(i, M4); cap.setColorAt(i, col(['#5fe3d6', '#ff4fa3', '#ffb060'][i % 3])); });
   tm.frustumCulled = cap.frustumCulled = false; tm.castShadow = tm.receiveShadow = true; arena.add(tm, cap);
   grove = new T.InstancedMesh(treeGeo, treeM, 760); grove.frustumCulled = false; arena.add(grove);
-  for (const [x, z] of [[1700, 400], [-600, -2050], [350, 1900], [-1900, 650], [2700, -1500], [-2500, -1500]]) { const m = new T.Mesh(ringGeo, ringMat); m.scale.setScalar(2); m.position.set(x, 95, z); arena.add(m); arings.push({ m, cd: 0 }); }
+  for (const [x, z] of [[1800, -1050], [-600, -2050], [350, 1900], [-1900, 650], [2700, -1500], [-2500, -1500]]) { const m = new T.Mesh(ringGeo, ringMat); m.scale.setScalar(2); m.position.set(x, 95, z); arena.add(m); arings.push({ m, cd: 0 }); }
   scene.add(arena); paintArena();
+}
+/* ---------- home bases: an airport on land, an aircraft carrier at sea ---------- */
+const HX = 1800, HZ = 500, RUN = { n: -200, s: 1200, hw: 27, y: 12.5 }, GHT = 2.35, GLIDE = .061; // runway ends, half width, height; wheels to jet; glide slope
+const DECK = [[-20, -212], [20, -212], [27, -150], [40, -60], [48, -20], [48, 130], [40, 150], [34, 214], [-34, 214], [-46, 150], [-52, 110], [-56, -40], [-44, -70], [-30, -110], [-24, -160]], ANG = -.157;
+const HOME = { ship: false, y: RUN.y, boxes: [], air: null, sea: null };
+const inDeck = (x, z) => { let c = false; for (let i = 0, j = DECK.length - 1; i < DECK.length; j = i++) { const a = DECK[i], b = DECK[j]; if (a[1] > z !== b[1] > z && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
+function padY(x, z) { // height of the runway or flight deck under this point, or null
+  if (!world || Math.abs(x - HX) > 60 || Math.abs(z - HZ) > 720) return null; if (HOME.ship) return inDeck(x - HX, z - HZ) ? HOME.y : null; return Math.abs(x - HX) < RUN.hw && z > RUN.n && z < RUN.s ? RUN.y : null;
+}
+const floorY = (x, s, y) => { const g = Math.max(0, H(x, s)), d = padY(x, -s); return d !== null && y > d - 7 ? Math.max(g, d) : g; };
+const nearHome = (x, z, m) => Math.abs(x - HX) < 360 + m && Math.abs(z - HZ) < 1000 + m;
+// the approach: touchdown point, heading, distance still to run, and how far off the line you are
+const ap = { h: 0, x: 0, z: 0, d: 0, l: 0, e: 0, ok: false };
+function approach(x = P.x, z = -P.s, yaw = P.yaw) {
+  if (HOME.ship) { ap.h = ANG; ap.x = HX + 4; ap.z = HZ + 125; } else { ap.h = z > RUN.s - 180 ? 0 : z < RUN.n + 180 ? Math.PI : Math.abs(wrap(yaw)) < 1.57 ? 0 : Math.PI; ap.x = HX; ap.z = ap.h ? RUN.n + 180 : RUN.s - 180; }
+  const dx = x - ap.x, dz = z - ap.z, s = Math.sin(ap.h), c = Math.cos(ap.h); ap.d = -(dx * s - dz * c); ap.l = dx * c + dz * s; ap.e = wrap(ap.h - yaw); ap.ok = ap.d > (HOME.ship ? -60 : -700) && ap.d < 3000 && Math.abs(ap.l) < 90 + ap.d * .3 && Math.abs(ap.e) < .8; return ap;
+}
+const sheetTex = (w, h, fn) => { const c = document.createElement('canvas'); c.width = w; c.height = h; fn(c.getContext('2d'), w, h); const t = new T.CanvasTexture(c); t.anisotropy = 8; return t; };
+const speckle = (g, w, h, a) => { for (let i = 0; i < w * h / 26; i++) { g.fillStyle = h2(i, 1) > .5 ? `rgba(255,255,255,${a})` : `rgba(0,0,0,${a * 1.6})`; const r = 1 + h2(i, 4) * 3; g.fillRect(h2(i, 2) * w, h2(i, 3) * h, r, r * 2); } };
+const onTop = o => new T.MeshStandardMaterial({ roughness: .88, metalness: .05, envMapIntensity: .5, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -12, ...o });
+function wheels(b, x, z, y0, y1, r, two) { const K = '#1b1d1f', S = '#c9ced1'; for (const s of x ? [-x, x] : [0]) { b.slab([[s - .12, y0, z], [s + .12, y0, z], [s + .12, y1 + r, z], [s - .12, y1 + r, z]], [0, 0, .12], S); for (const q of two ? [-.38, .38] : [0]) b.slab(Array.from({ length: 10 }, (_, i) => [s + q, y1 + r + Math.sin(i * .628) * r, z + Math.cos(i * .628) * r]), [two ? .2 : .17, 0, 0], K); } return b; }
+const gearGeo = wheels(wheels(new Build(), 0, -4.8, -.3, -GHT, .36), 1.75, 1.6, -.2, -GHT, .48).done(), linerGear = wheels(wheels(new Build(), 0, -13, -1.6, -3.7, .5, 1), 3.3, 1.4, -1, -3.7, .62, 1).done(), hookGeo = new Build().slab([[-.07, -.5, 4.4], [.07, -.5, 4.4], [.07, -2.1, 7.6], [-.07, -2.1, 7.6]], [.02, .07, 0], '#e8e4da').done();
+const LG = 3.7 * 1.3; // airliner wheels to centre
+function lights(list) { // little bright boxes: runway edges, ends and approach
+  const m = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), new T.MeshBasicMaterial(), list.length), C2 = new T.Color(); list.forEach((q, i) => { M4.compose(v1.set(q[0], q[1], q[2]), Q.identity(), v2.set(q[4] || .9, .7, q[4] || .9)); m.setMatrixAt(i, M4); m.setColorAt(i, C2.setRGB(...q[3])); }); m.frustumCulled = false; return m;
+}
+const WL = [2.6, 2.3, 1.7], GL2 = [.5, 2.8, .9], RL = [3, .4, .25], BL = [.35, .8, 3];
+function buildAirport() {
+  const g = new T.Group(), L = RUN.s - RUN.n, mid = (RUN.s + RUN.n) / 2, put3 = (geo, mat, x, y, z, ry = 0, sc = 1) => { const m = new T.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.y = ry; m.scale.setScalar(sc); m.castShadow = m.receiveShadow = true; g.add(m); return m; };
+  const run = sheetTex(256, 2048, (c, w, h) => { // asphalt, tyre marks and painted markings
+    const X = w / 54, Y = h / L; c.fillStyle = '#4b4d50'; c.fillRect(0, 0, w, h); speckle(c, w, h, .05); c.fillStyle = 'rgba(15,15,18,.16)'; for (const e of [0, 1]) for (let i = 0; i < 70; i++) { const y = (110 + h2(i, 7) * 190) * Y, l = (30 + h2(i, 8) * 70) * Y, x = w / 2 + (h2(i, 9) - .5) * 15 * X; c.fillRect(x, e ? h - y - l : y, 2.4, l); }
+    c.fillStyle = '#e9e7df'; c.fillRect(1.5 * X, 0, 1 * X, h); c.fillRect(w - 2.5 * X, 0, 1 * X, h); for (let y = 95; y < L - 95; y += 50) c.fillRect(w / 2 - .55 * X, y * Y, 1.1 * X, 30 * Y);
+    for (const e of [0, 1]) { c.save(); if (!e) { c.translate(w, h); c.rotate(Math.PI); } for (let i = 0; i < 12; i++) c.fillRect((i < 6 ? 5 + i * 3.6 : 9 + i * 3.6) * X, 6 * Y, 1.9 * X, 34 * Y); for (const q of [-1, 1]) { c.fillRect(w / 2 + (q * 10 - 3) * X, 180 * Y, 6 * X, 46 * Y); for (const k of [110, 260]) for (let i = 0; i < 2; i++) c.fillRect(w / 2 + (q * (8 + i * 3.4) - 1) * X, k * Y, 2 * X, 22 * Y); } c.translate(w / 2, 64 * Y); c.scale(X, Y); c.rotate(Math.PI); c.font = "700 21px 'Saira Semi Condensed',sans-serif"; c.textAlign = 'center'; c.fillText(e ? '18' : '36', 0, 8); c.restore(); }
+  });
+  const r = new T.Mesh(new T.PlaneGeometry(54, L).rotateX(-Math.PI / 2), onTop({ map: run })); r.position.set(HX, RUN.y, mid); r.receiveShadow = true; g.add(r);
+  const conc = sheetTex(128, 128, (c, w, h) => { c.fillStyle = '#77797a'; c.fillRect(0, 0, w, h); speckle(c, w, h, .06); c.strokeStyle = 'rgba(30,30,34,.3)'; c.lineWidth = 1.5; c.strokeRect(0, 0, w, h); }); conc.wrapS = conc.wrapT = T.RepeatWrapping;
+  const flatG = []; for (const [x0, x1, z0, z1] of [[1879, 1901, -140, 1172], [1826, 1880, 370, 392], [1826, 1880, 1150, 1172], [1826, 1880, -140, -118], [1900, 2034, 230, 860], [1900, 2012, -80, 190]]) flatG.push([x0, 12.3, z0, x1, 12.3, z1, x1, 12.3, z0, x0, 12.3, z0, x0, 12.3, z1, x1, 12.3, z1]);
+  const fg = new T.BufferGeometry(), fp = flatG.flat(); fg.setAttribute('position', new T.Float32BufferAttribute(fp, 3)); fg.setAttribute('uv', new T.Float32BufferAttribute(fp.filter((_, i) => i % 3 !== 1).map(v => v / 22), 2)); fg.setAttribute('normal', new T.Float32BufferAttribute(fp.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); const apron = new T.Mesh(fg, onTop({ map: conc, side: T.DoubleSide, polygonOffsetFactor: -2, polygonOffsetUnits: -8 })); apron.receiveShadow = true; g.add(apron);
+  const b = new Build(), W1 = '#b5b2a8', GLS = '#35586b', ST = '#8b9398', RF = '#8f999e';
+  b.box(2056, 21, 545, 20, 9, 250, W1); b.box(2035.5, 21, 545, .6, 6, 244, GLS); for (let z = 305; z < 790; z += 12) b.box(2035, 21, z, .7, 6.5, .35, W1); // terminal
+  for (let i = 0; i < 6; i++) { const a = [-1, -.62, -.22, .22, .62, 1]; if (i < 5) b.slab([[2056 + a[i] * 27, 30 + 7 * (1 - a[i] * a[i]), 288], [2056 + a[i + 1] * 27, 30 + 7 * (1 - a[i + 1] * a[i + 1]), 288], [2056 + a[i + 1] * 27, 30 + 7 * (1 - a[i + 1] * a[i + 1]), 802], [2056 + a[i] * 27, 30 + 7 * (1 - a[i] * a[i]), 802]], [0, .45, 0], RF); }
+  for (const z of [340, 455, 570, 685]) b.box(2024, 19, z - 11, 13, 1.7, 2, ST).box(2012, 15, z - 11, 1, 3, 1, ST); // jet bridges
+  b.box(2040, 33, 915, 5, 21, 5, W1); b.slab([[2030, 54, 905], [2050, 54, 905], [2050, 54, 925], [2030, 54, 925]], [0, .8, 0], ST); b.box(2040, 58, 915, 8.6, 3.4, 8.6, GLS); for (const [q, w] of [[-8.6, -8.6], [8.6, -8.6], [8.6, 8.6], [-8.6, 8.6]]) b.box(2040 + q, 58, 915 + w, .5, 3.4, .5, W1); b.box(2040, 62, 915, 10, .7, 10, W1); b.box(2040, 69, 915, .3, 7, .3, '#d8452f'); // control tower
+  for (const z of [-50, 10, 70, 130]) { b.box(2048, 20, z, 24, 8, 25, '#a9b0ac'); b.box(2023.6, 18.5, z, .5, 6.3, 20, '#3d4649'); b.slab([[2022, 28, z - 26], [2048, 33, z - 26], [2048, 33, z + 26], [2022, 28, z + 26]], [0, .5, 0], '#6f7c7a'); b.slab([[2048, 33, z - 26], [2074, 28, z - 26], [2074, 28, z + 26], [2048, 33, z + 26]], [0, .5, 0], '#6f7c7a'); } // hangars
+  for (const z of [985, 1015, 1045]) b.box(2050, 17, z, 11, 5, 11, '#a9aeac'); for (let z = 300; z < 820; z += 130) { b.box(1912, 24, z, .35, 12, .35, ST); b.box(1912, 36, z, .6, .5, 3, '#fff3d0'); } b.box(1850, 16, 1090, .2, 4, .2, '#eeeeee'); b.slab([[1850, 20.6, 1090], [1850, 19, 1090], [1856, 19.3, 1091], [1856, 20.2, 1091]], [0, 0, .5], '#ff7a2a');
+  put3(b.done(30), matte, 0, 0, 0); [340, 455, 570, 685].forEach((z, i) => { put3(linerGeos[i % 3], paint, 1985, 12.3 + LG, z, -Math.PI / 2, 1.3); put3(linerGear, paint, 1985, 12.3 + LG, z, -Math.PI / 2, 1.3); }); [[falcon, -48], [hornet, -22], [raptor, 12], [falcon, 72], [hornet, 98]].forEach(([j, z]) => { put3(j.geo, paint, 1992, 12.3 + GHT, z, Math.PI / 2); put3(gearGeo, paint, 1992, 12.3 + GHT, z, Math.PI / 2); });
+  const q = []; for (let z = RUN.n; z <= RUN.s; z += 50) for (const s of [-1, 1]) q.push([HX + s * 29, 12.9, z, WL]); for (let i = -6; i <= 6; i++) q.push([HX + i * 4, 12.9, RUN.s + 4, GL2], [HX + i * 4, 12.9, RUN.n - 4, GL2], [HX + i * 4, 12.9, RUN.s + 7, RL], [HX + i * 4, 12.9, RUN.n - 7, RL]); for (let k = 1; k < 9; k++) for (const e of [RUN.s + k * 35, RUN.n - k * 35]) for (let i = -1; i <= 1; i++) q.push([HX + i * (k === 5 ? 9 : 3), 13, e, WL, 1.3]); for (let z = -130; z < 1170; z += 40) q.push([1877, 12.6, z, BL, .6], [1903, 12.6, z, BL, .6]); g.add(lights(q));
+  HOME.airBoxes = [{ x: 2056, z: 545, w: 21, d: 251, top: 37 }, { x: 2040, z: 915, w: 10, d: 10, top: 63 }, { x: 2048, z: 40, w: 25, d: 116, top: 32 }]; arena.add(g); return g;
+}
+function buildShip() {
+  const g = new T.Group(), HU = '#59646b', deckT = sheetTex(512, 2048, (c, w, h) => { // non-skid deck with landing area, catapults and number
+    c.fillStyle = '#3c4145'; c.fillRect(0, 0, w, h); speckle(c, w, h, .045); c.translate(w / 2, h / 2); c.scale(w / 120, h / 440); // now in metres, bow up
+    c.save(); c.translate(4, 125); c.rotate(ANG); c.fillStyle = 'rgba(12,12,14,.28)'; c.fillRect(-9, -130, 18, 190); c.fillStyle = '#ecebe4'; c.fillRect(-14.5, -215, .9, 320); c.fillRect(13.6, -215, .9, 320); for (let y = -210; y < 90; y += 18) { c.fillStyle = '#ecebe4'; c.fillRect(-.45, y, .9, 10); } c.fillStyle = '#f0b93a'; for (let y = -205; y < 90; y += 12) { c.fillRect(-15.6, y, .6, 6); c.fillRect(15, y, .6, 6); } c.restore();
+    c.fillStyle = '#16181a'; for (const [x, y, l, a] of [[8, -205, 145, 0], [-9, -207, 130, .05]]) { c.save(); c.translate(x, y); c.rotate(a); c.fillRect(-.5, 0, 1, l); c.fillStyle = '#ecebe4'; c.fillRect(-4, 0, .4, l); c.fillRect(3.6, 0, .4, l); c.fillStyle = '#16181a'; c.restore(); }
+    c.fillStyle = '#b8b6ae'; c.font = "700 26px 'Saira Semi Condensed',sans-serif"; c.textAlign = 'center'; c.fillText('12', 0, -168); c.strokeStyle = '#c9a53a'; c.lineWidth = .7; for (const [x, y, a, d] of [[34, -12, 20, 26], [37, 92, 18, 28]]) c.strokeRect(x - a / 2, y - d / 2, a, d); });
+  deckT.wrapS = deckT.wrapT = T.RepeatWrapping; deckT.repeat.set(1 / 120, 1 / 440); deckT.offset.set(.5, .5);
+  const sh = new T.Shape(DECK.map(p => new T.Vector2(p[0], -p[1]))), d = new T.Mesh(new T.ExtrudeGeometry(sh, { depth: 3, bevelEnabled: false }).rotateX(-Math.PI / 2), [new T.MeshStandardMaterial({ map: deckT, roughness: .9, metalness: .1, envMapIntensity: .4 }), new T.MeshStandardMaterial({ color: 0x6a747a, roughness: .8 })]); d.position.y = -3; d.castShadow = d.receiveShadow = true; g.add(d);
+  const b = new Build(), D = '#39464f', R2 = '#7a2f2a'; b.duct([[-200, 1, 10, -12], [-165, 12, 10.5, -12.5], [-90, 24, 10.5, -12.5], [140, 27, 10.5, -12.5], [204, 24, 10.5, -12.5]], HU); b.duct([[-196, 1.2, 1.6, -22], [-165, 12.3, 1.6, -22], [-90, 24.3, 1.6, -22], [140, 27.3, 1.6, -22], [205, 24.3, 1.6, -22]], R2);
+  b.slab([[-27, -3, 100], [-50, -3, 90], [-52, -3, -30], [-26, -3, -60]], [0, 2.4, 0], HU).slab([[26, -3, 120], [45, -3, 115], [45, -3, -10], [26, -3, -50]], [0, 2.4, 0], HU); for (const z of [-12, 92]) b.box(46, -6, z, 2.4, 5, 13, '#2c3338');
+  b.box(39, 7, 38, 5.5, 7, 24, HU); b.box(39, 17, 34, 4.8, 3.4, 15, HU); b.box(39, 16.9, 27, 5.2, 1.3, 9, D); b.box(39, 23, 36, 4.2, 2.8, 11, HU); b.box(39, 23.2, 32, 4.6, 1.1, 8, D); b.box(39, 11.6, 38, 5.8, 1, 22, D); b.box(39.5, 32, 42, .8, 8, .8, '#9aa4a9'); b.box(39.5, 34, 42, 4.4, .35, .35, '#9aa4a9'); b.slab([[35, 28, 30], [43, 28, 30], [43, 32, 31], [35, 32, 31]], [0, 0, .4], '#58646b'); b.box(40, 15, 56, 3.6, 5, 4.5, '#5d676d'); b.loft([[20, 1.6, 1.6, 28], [22, 2.4, 2.4, 28], [25, 1.2, 1.2, 28]], '#dfe3e4', 10, 39);
+  const isl = new T.Mesh(b.done(30), matte); isl.castShadow = isl.receiveShadow = true; g.add(isl);
+  const wire = new Build(); for (let i = 0; i < 4; i++) { const k = 28 - i * 13, x = 4 + Math.sin(ANG) * -k, z = 125 + k; wire.slab([[x - 13.6, .12, z + 2.1], [x + 13.6, .12, z - 2.1], [x + 13.6, .12, z - 1.85], [x - 13.6, .12, z + 2.35]], [0, .07, 0], '#c8c2b2'); } g.add(new T.Mesh(wire.done(), matte));
+  for (const [x, z, a] of [[29, -62, .5], [27, -84, .5], [24, -106, .5], [38, 75, .9], [38, 94, .9], [36, 168, .7], [30, 186, .7]]) for (const q of [hornet.geo, gearGeo]) { const m = new T.Mesh(q, paint); m.position.set(x, GHT, z); m.rotation.y = a; m.castShadow = m.receiveShadow = true; g.add(m); }
+  const esc = new Build(); esc.duct([[-78, .6, 4.5, 5], [-50, 6, 4, 4.4], [60, 8.4, 3.4, 3.8], [76, 7.6, 3.2, 3.6]], HU); esc.box(0, 12, -14, 6.4, 5, 15, '#68747a'); esc.box(0, 19, -18, 5, 2.5, 8, '#68747a'); esc.box(0, 19.3, -24, 5.2, .8, 3, D); esc.box(0, 27, -12, .5, 7, .5, '#a9b2b6'); esc.box(0, 29, -12, 3.6, .3, .3, '#a9b2b6'); esc.box(0, 12, 20, 4, 5, 6, '#6d777d'); esc.box(0, 10, 42, 6, 3, 9, '#68747a'); esc.box(0, 9.6, -48, 1.8, 1.4, 2.6, '#a3adb2'); esc.box(0, 10.2, -53, .2, .2, 4, D); const eg = esc.done(30);
+  HOME.esc = [[-330, 330], [360, -260]].map(([x, z]) => { const m = new T.Mesh(eg, matte); m.castShadow = true; m.position.set(HX + x, 0, HZ + z); m.scale.setScalar(1.25); return m; });
+  const wk = sheetTex(64, 512, (c, w, h) => { for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) { const u = Math.abs(x / w - .5) * 2, v = y / h, n = fbm(x / w, v * 4, 9, 4), a = Math.max(0, n * 1.5 - .35 - v * .35) * (1 - u ** 3) * (1 - v) * (.55 + .45 * smooth(u, .2, .7)); c.fillStyle = `rgba(240,252,255,${Math.min(.85, a * 1.5)})`; c.fillRect(x, y, 2, 2); } }), wm = new T.MeshBasicMaterial({ map: wk, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -12 }), grp = new T.Group(), wake = (x, z, w, l) => { const m = new T.Mesh(new T.PlaneGeometry(w, l).rotateX(-Math.PI / 2), wm); m.position.set(HX + x, .5, HZ + z + l / 2); m.renderOrder = 4; grp.add(m); };
+  wake(0, 196, 62, 620); wake(-330, 420, 26, 330); wake(360, -170, 26, 330); const q = []; for (let k = -95; k < 205; k += 20) for (const s of [-1, 1]) { const x = 4 + Math.sin(ANG) * k + s * 16, z = 125 - k; if (inDeck(x, z)) q.push([x, .2, z, WL, .55]); } q.push([39.5, 41, 42, RL, 1.2]); g.add(lights(q));
+  g.position.set(HX, HOME.y, HZ); HOME.deck = g; HOME.seaBoxes = [{ x: HX, z: HZ + 5, w: 27, d: 208, top: 15, ship: 1 }, { x: HX + 39, z: HZ + 38, w: 6.5, d: 25, top: 50, ship: 1 }]; grp.add(g, ...HOME.esc); arena.add(grp); return grp;
+}
+function setHome() { // which base this region has
+  HOME.ship = !!RG.sea; if (HOME.ship) { if (!HOME.sea) HOME.sea = buildShip(); } else { HOME.y = RUN.y; if (!HOME.air) HOME.air = buildAirport(); } if (HOME.air) HOME.air.visible = !HOME.ship; if (HOME.sea) HOME.sea.visible = HOME.ship; HOME.boxes = HOME.ship ? HOME.seaBoxes : HOME.airBoxes;
 }
 function setRegion(i) {
   const g = REGIONS[i]; if (g === RG) return; RG = g; Object.assign(pal, g.pal); treeM.uniforms.mul.value.setRGB(...g.tree); stoneM.uniforms.mul.value.setRGB(...g.stone); for (const c of chunks) c.i = -1e9; if (!world) terrain(true);
@@ -722,8 +794,8 @@ function brief(n) { // one line on where you are and what to do
 // seconds to beat for the Fast medal
 const par = n => { const p = plan(n); return p.type === 'race' ? (p.air ? 74 : 40) : p.type === 'strike' ? (p.air ? 115 : 42) : p.type === 'defend' ? 58 + 13 * p.bombers : p.type === 'escort' ? 30 + 13 * p.jets : p.air ? 30 + 16 * p.jets + (p.boss ? 60 : 0) : 16 + 11 * p.jets + (p.boss ? 40 : 0); };
 function startRound(n) {
-  clear(); const p = G.plan = plan(n); Object.assign(G, { round: n, phase: 'intro', pt: 0, queue: p.jets, bossDue: p.boss, next: 0, sam: 5, fl: G.jet.flares, ms: G.jet.msl, sh: G.jet.shield, lz: 0, lc: 0, slow: 0, roll: 0, rollCd: 0, boost: 0, rt: 0, bf: 1, bl: 0, shot: 0, hits: 0, hurtR: 0, have: 0, gi: 0, gates: [], ally: null, city: 100, bq: p.bombers, bt: 0, dn: 0, ds: 0, clock: p.type === 'race' && p.air ? 125 : 0, ln: [], lnT: n === 1 ? 1.5 : R(6, 3), lnN: n, lw: '', medals: null, nj: 0 });
-  time = p.sky; setWorld(p.air, p.reg); setWeather(p.wx); light(1); bakeSky(); save.reach = Math.max(save.reach, n); store();
+  const was = world, gnd = P.gnd, based = G.based; clear(); const p = G.plan = plan(n); Object.assign(G, { round: n, phase: 'intro', pt: 0, queue: p.jets, bossDue: p.boss, next: 0, sam: 5, fl: G.jet.flares, ms: G.jet.msl, sh: G.jet.shield, lz: 0, lc: 0, slow: 0, roll: 0, rollCd: 0, boost: 0, rt: 0, bf: 1, bl: 0, shot: 0, hits: 0, hurtR: 0, have: 0, gi: 0, gates: [], ally: null, city: 100, bq: p.bombers, bt: 0, dn: 0, ds: 0, clock: p.type === 'race' && p.air ? 125 : 0, ln: [], lnT: n === 1 ? 1.5 : R(6, 3), lnN: n, lw: '', medals: null, nj: 0 });
+  time = p.sky; setWorld(p.air, p.reg); setWeather(p.wx); light(1); bakeSky(); save.reach = Math.max(save.reach, n); store(); G.based = G.skip = false; if (gnd || P.v < 60) P.v = 150; if (p.air && p.type !== 'race' && (gnd || save.tk && (based || !was))) park();
   if (p.type === 'race') {
     if (p.air) { Object.assign(P, { x: 0, y: 300, s: -2900, yaw: 0, pitch: 0, yr: 0 }); camYaw = 0; }
     for (let i = 0; i < 12; i++) {
@@ -739,11 +811,11 @@ function startRound(n) {
 const alive = k => foes.filter(f => f.k === k && !f.dead).length;
 const left = () => G.queue + (G.bossDue ? 1 : 0) + foes.filter(f => (f.k === 'jet' || f.k === 'boss') && !f.dead).length;
 function goal() { // the line under the round number
-  if (G.phase === 'clear') return 'Clear'; if (G.phase === 'failed') return 'Failed'; const p = G.plan;
+  if (G.phase === 'drill') return `${G.landed || 0} landing${G.landed === 1 ? '' : 's'}`; if (G.phase === 'home') return 'Return to base'; if (P.gnd && G.phase === 'intro') return 'Take off'; if (G.phase === 'clear') return 'Clear'; if (G.phase === 'failed') return 'Failed'; const p = G.plan;
   return p.type === 'race' ? (p.air ? `${G.have} of 12, ${Math.max(0, Math.ceil(G.clock))} s` : `${G.have} of ${p.need} gates`) : p.type === 'strike' ? `${Math.max(0, p.need - G.have)} targets left` : p.type === 'defend' ? `${G.bq + alive('bmb')} bombers left` : `${left()} left`;
 }
 const charge = x => { if (G.slow > 0) return; const was = G.sm; G.sm = Math.min(1, G.sm + x); if (was < 1 && G.sm === 1) { tone(880, .3, .16, 1760, 'triangle'); if (!(save.tip & 2)) { save.tip |= 2; store(); say('', 'Slow-mo is ready', 2); } } };
-function roll(d) { // quick dodge that turns plasma back on whoever fired it
+function roll(d) { if (P.gnd || P.gt) return; // quick dodge that turns plasma back on whoever fired it
   if (!G.on || G.paused || G.dead || G.rollCd > 0) return; G.roll = ROLL; G.rollCd = 1.3; G.rdir = d < 0 ? -1 : 1; hiss(.45, 1800, .4, 300);
 }
 const ROLL = .55;
@@ -776,27 +848,28 @@ function hitLiner(a, n, bump) {
 }
 function addLiner(ahead = 3600, back = G.round > 3 && Math.random() < .5) {
   const a = { p: V(), v: V(), hp: 14, wt: 0, t: 0, tr: 0, yaw: 0, m: make('air', linerGeos[G.lnN++ % 3], LSC) };
-  if (world) { const lo = G.ally ? 560 : 440 + (G.ln.length % 5) * 95; spot(a.p, 1500, 700, EDGE - 700, lo, lo + 60); a.wp = spot(V(), 0, 500, EDGE - 900, lo, lo + 60); a.yaw = Math.atan2(a.wp.x - a.p.x, a.p.z - a.wp.z); a.sp = 112; a.yr = 0; } // circles between far-off points
+  if (world) { const lo = G.ally ? 560 : 440 + (G.ln.length % 5) * 95; spot(a.p, 1500, 700, EDGE - 700, lo, lo + 60); a.wp = spot(V(), 0, 500, EDGE - 900, lo, lo + 60); a.yaw = Math.atan2(a.wp.x - a.p.x, a.p.z - a.wp.z); a.sp = 112; a.yr = 0; a.alt = a.p.y; } // circles between far-off points
   else { a.back = back; a.s = P.s + ahead; a.u = R(45, -45); a.y = G.ally ? 172 : R(175, 108); a.sp = back ? -78 : R(92, 76); a.p.set(C(a.s) + a.u, a.y, -a.s); a.yaw = Math.atan(slope(a.s)) + (back ? Math.PI : 0); }
-  G.ln.push(a);
+  if (!a.m.children.length) { const g = new T.Mesh(linerGear, paint); g.castShadow = true; a.m.add(g); } a.m.children[0].visible = false; G.ln.push(a); return a;
 }
 function linerStep(dt) {
   G.lw = ''; if (G.noair) return; const on = G.phase === 'fight' && !G.dead;
   if (on && !world && G.ln.filter(a => a.s > P.s).length < 2 && (G.lnT -= dt) <= 0) { G.lnT = R(9, 4); addLiner(); } // joins the valley beyond where you can see
+  if (world) tower(dt);
   for (const a of G.ln) {
     a.t += dt; a.wt -= dt; const low = a.hp <= 0, ox = a.p.x, oy = a.p.y, oz = a.p.z; let bank = 0;
-    if (world) { if (!low) { if (Math.hypot(a.wp.x - a.p.x, a.wp.z - a.p.z) < 500) spot(a.wp, 0, 500, EDGE - 900, a.p.y, a.p.y); a.yr = lerp(a.yr, clamp(wrap(Math.atan2(a.wp.x - a.p.x, a.p.z - a.wp.z) - a.yaw) * .5, -.13, .13), ease(.8, dt)); a.yaw += a.yr * dt; bank = -a.yr * 2.2; } a.p.x += Math.sin(a.yaw) * a.sp * dt; a.p.z -= Math.cos(a.yaw) * a.sp * dt; if (low) a.p.y += 9 * dt; if (Math.max(arenaH(a.p.x, a.p.z), arenaH(a.p.x + Math.sin(a.yaw) * 1000, a.p.z - Math.cos(a.yaw) * 1000)) > a.p.y - 110) a.p.y += 34 * dt; if (low && a.p.distanceTo(pos) > 3000) a.out = 1; }
+    if (world && a.job && !low) bank = job(a, dt); else if (world && low && a.g) bank = 0; else if (world) { a.job = null; a.g = false; a.pt = 0; if (!low) { a.p.y += clamp(a.alt - a.p.y, -10 * dt, 10 * dt); a.sp += clamp(112 - a.sp, -5 * dt, 5 * dt); if (Math.hypot(a.wp.x - a.p.x, a.wp.z - a.p.z) < 500) spot(a.wp, 0, 500, EDGE - 900, a.alt, a.alt); a.yr = lerp(a.yr, clamp(wrap(Math.atan2(a.wp.x - a.p.x, a.p.z - a.wp.z) - a.yaw) * .5, -.13, .13), ease(.8, dt)); a.yaw += a.yr * dt; bank = -a.yr * 2.2; } a.p.x += Math.sin(a.yaw) * a.sp * dt; a.p.z -= Math.cos(a.yaw) * a.sp * dt; if (low) a.p.y += 9 * dt; if (Math.max(arenaH(a.p.x, a.p.z), arenaH(a.p.x + Math.sin(a.yaw) * 1000, a.p.z - Math.cos(a.yaw) * 1000)) > a.p.y - 110) a.p.y += 34 * dt; if (low && a.p.distanceTo(pos) > 3000) a.out = 1; }
     else {
       a.s += (low ? P.vs * .75 + 70 : a.sp) * dt; let w = a.u; if (low) a.y += 26 * dt; // climbs away when it has been hit
       else for (const c of chunks) for (const q of c.pillars) { const e = (q.s - a.s) * (a.back ? -1 : 1); if (e > -30 && e < 330 && q.h > a.y - 14) { const k = q.x - C(q.s); w = -Math.sign(k) * Math.max(0, 56 - Math.abs(k)); } }
       const m = clamp((w - (a.o === undefined ? a.u : a.o)) * ease(.9, dt), -26 * dt, 26 * dt); if (a.o === undefined) a.o = a.u; a.o += m; bank = clamp(-m / dt / 70, -.3, .3) * (a.back ? -1 : 1);
       a.p.set(C(a.s) + a.o, a.y, -a.s); const y = Math.atan(slope(a.s)); a.yaw = a.back ? y + Math.PI : y; if (a.s < P.s - 700 || a.s > P.s + 5000) a.out = 1;
     }
-    a.v.set(a.p.x - ox, a.p.y - oy, a.p.z - oz).multiplyScalar(1 / dt); a.m.position.copy(a.p); a.m.rotation.set(low ? .12 : 0, -a.yaw, bank);
-    if (a.out) continue; const far = a.p.distanceTo(pos); if (!a.hurt && on) { if (far < 1400 && !(save.tip & 4)) { save.tip |= 4; store(); say('Airliner ahead', 'Fly around it and hold your fire', 3.6); } if (far < 450) a.cl = 1; if (world ? a.cl && far > 900 : !a.sf && a.s < P.s - 60) { a.cl = 0; a.sf = 1; points(200, 'Airliner safe'); } }
-    if ((a.tr += dt) > .07) { a.tr = 0; for (const x of [-7.7, 7.7]) { v1.set(x, -2.6, 2).applyEuler(a.m.rotation).add(a.p); smoke.add(v1, v2.copy(a.v).multiplyScalar(.12), low ? 1.6 : 1, 1.1, low ? 9 : 2.6, low ? DK : WHITE, low ? .5 : .28, 1); } }
+    a.v.set(a.p.x - ox, a.p.y - oy, a.p.z - oz).multiplyScalar(1 / dt); a.m.position.copy(a.p); a.m.rotation.set(low && !a.g ? .12 : a.pt || 0, -a.yaw, bank); a.m.children[0].visible = !!a.g || a.job === 'final' || a.job === 'turn';
+    if (a.out) continue; const far = a.p.distanceTo(pos); if (!a.hurt && on) { if (far < 1400 && !(save.tip & 4)) { save.tip |= 4; store(); say('Airliner ahead', 'Fly around it and hold your fire', 3.6); } if (far < 450) a.cl = 1; if (world ? !a.job && a.cl && far > 900 : !a.sf && a.s < P.s - 60) { a.cl = 0; a.sf = 1; points(200, 'Airliner safe'); } }
+    if (!a.g && (a.tr += dt) > .07) { a.tr = 0; for (const x of [-7.7, 7.7]) { v1.set(x, -2.6, 2).applyEuler(a.m.rotation).add(a.p); smoke.add(v1, v2.copy(a.v).multiplyScalar(.12), low ? 1.6 : 1, 1.1, low ? 9 : 2.6, low ? DK : WHITE, low ? .5 : .28, 1); } }
     const bl = (a.t * .9) % 1 < .12; for (const [x, c] of [[-23, [1, .12, .1]], [23, [.15, 1, .3]]]) { v1.set(x, .8, 8).applyEuler(a.m.rotation).add(a.p); glow.add(v1, a.v, .03, bl ? 5 : 2.4, 1, bl ? WHITE : c, .9); }
-    if (low || !on) continue;
+    if (low || !on || P.gnd) continue;
     v1.copy(a.p).sub(pos); const d = v1.length(); rel.set(P.vx, P.vy, -P.vs).sub(a.v); const t = clamp(v1.dot(rel) / Math.max(1, rel.lengthSq()), 0, 3.4), cl = v2.copy(v1).addScaledVector(rel, -t).length();
     if (cl < 38 && d > 20 && t > 0) { G.lw = 'Airliner, steer clear'; if ((G.lb = (G.lb || 0) - dt) <= 0) { G.lb = .5; tone(620, .12, .12, 620, 'square'); } } else if (!G.lw && d < 1000 && nearLiner(a, pos, fwd, 1000, 5)) G.lw = 'Airliner, hold fire';
     if (P.safe <= 0 && nearLiner(a, pos, fwd, 0, 3.2)) { P.safe = 1.3; P.push = (Math.sign(P.x - a.p.x) || 1) * 90; boom(pos, .5, -P.vs); hurt(45, 'You flew into an airliner.'); hitLiner(a, 9, 1); }
@@ -818,7 +891,8 @@ function endRound(ok, why) {
 }
 function rounds(dt, df) {
   G.pt += dt; if (G.dead) return; const p = G.plan;
-  if (G.phase === 'intro') { if (G.pt > 2.2) { G.phase = 'fight'; G.pt = 0; if (!(save.tip & 8)) { save.tip |= 8; store(); say('', touch ? (useTilt() ? 'Press and hold the screen to boost' : 'Hold a second finger down to boost') : 'Hold B to boost', 3.6); } else if (G.round >= 2 && !(save.tip & 1)) { save.tip |= 1; store(); say('', touch ? (useTilt() ? 'Swipe sideways to barrel roll' : 'Double-tap to barrel roll') : 'Press R to barrel roll', 3); } } }
+  if (G.phase === 'drill') return; if (G.phase === 'home') { if (G.pt > 7 && G.pt - dt <= 7 && !P.gnd && !P.gt) say('', 'Or tap Skip landing', 2); return; }
+  if (G.phase === 'intro') { if (P.gnd) G.pt = Math.min(G.pt, 2.1); else if (G.pt > 2.2) { G.phase = 'fight'; G.pt = 0; if (!(save.tip & 8)) { save.tip |= 8; store(); say('', touch ? (useTilt() ? 'Press and hold the screen to boost' : 'Hold a second finger down to boost') : 'Hold B to boost', 3.6); } else if (G.round >= 2 && !(save.tip & 1)) { save.tip |= 1; store(); say('', touch ? (useTilt() ? 'Swipe sideways to barrel roll' : 'Double-tap to barrel roll') : 'Press R to barrel roll', 3); } } }
   else if (G.phase === 'fight') {
     G.rt += dt; 
     if (p.sam && !world && (G.sam -= dt) <= 0) { G.sam = R(10, 6) * df.gap * (p.type === 'strike' ? 1.5 : 1); spawn('sam'); }
@@ -827,7 +901,7 @@ function rounds(dt, df) {
     else if (p.type === 'defend') { if (G.city <= 0) endRound(false, 'The city was lost'); else if (!G.bq && !alive('bmb')) endRound(true); }
     else if (p.type === 'escort' && G.ally.hp <= 0) endRound(false, 'The C-17 was shot down');
     else if (!left()) endRound(true);
-  } else { P.safe = Math.max(P.safe, .5); if (G.pt > 2.6) { const ok = G.phase === 'clear'; G.paused = true; inp.fire = false; inp.drag = null; for (const b of mine2) b.off(); shopFrom = ok ? 'round' : 'failed'; G.hull = Math.min(G.jet.hull, G.hull + 35); shop(); show('shop'); if (eng) eng.gain.value = 0; } }
+  } else { P.safe = Math.max(P.safe, .5); if (G.pt > 2.6) { const ok = G.phase === 'clear'; if (ok && world && save.tk && !G.based && !G.skip) { if (P.gnd && G.svc) G.based = true; else { G.phase = 'home'; G.pt = 0; say('Return to base', HOME.ship ? 'Land on the carrier for repairs' : 'Land at the airport for repairs', 3); return; } } G.paused = true; inp.fire = false; inp.drag = null; for (const b of mine2) b.off(); shopFrom = ok ? 'round' : 'failed'; G.hull = Math.min(G.jet.hull, G.hull + 35); shop(); show('shop'); if (eng) eng.gain.value = 0; } }
 }
 function nextRound() { dress(); if (gy.live) { pickAngle(); level(); } inp.mouse = inp.drag = null; inp.held.clear(); inp.keys = {}; G.paused = false; P.safe = 2; startRound(G.round + (shopFrom === 'failed' ? 0 : 1)); show('play'); }
 
@@ -841,19 +915,19 @@ function populate() { // everything in the air is already out there, flying its 
   if (p.boss) { const f = spawn('boss'); if (world) f.a = Math.atan2(-P.s, P.x) + Math.PI + R(.8, -.8), f.p.set(Math.cos(f.a) * 1350, 380, Math.sin(f.a) * 1350); else { f.s = s + 200; f.psp = 74; } }
   for (let i = 0; i < p.bombers; i++) { const f = spawn('bmb'); f.wait = i * 9 * DIFF[save.diff].gap; for (let k = 0; k < 30; k++) { const a = R(6.283); f.p.set(Math.cos(a) * 3400, 520, Math.sin(a) * 3400); if (f.p.distanceTo(pos) > 2000) break; } f.yaw = Math.atan2(-f.p.x, f.p.z) + 1.5; }
   if (p.sam) for (let i = 0; i < (world ? 3 : 1); i++) spawn('sam', P.s + 1700);
-  if (!G.noair) { if (world) for (let i = 0; i < 5; i++) addLiner(); else { addLiner(1900, 0); addLiner(G.round > 3 ? 3600 : 3400, G.round > 3); } }
+  if (!G.noair) { if (world) { for (let i = 0; i < 5; i++) addLiner(); if (!HOME.ship) { const [a, b] = G.ln; a.job = 'hold'; a.sp = 0; a.yaw = Math.PI; a.p.set(1890, RUN.y + LG, 1085); b.job = 'down'; b.leg = 0; b.p.set(2950, 380, -2300); b.yaw = Math.PI; G.tw = 40; } } else { addLiner(1900, 0); addLiner(G.round > 3 ? 3600 : 3400, G.round > 3); } }
 }
 const foeType = () => { const name = G.plan.foe, t = FOES[name]; return { name, sc: t.sc, tz: t.z * t.sc, m: make('jet', t.geo, t.sc) }; };
 function spawn(k, s = P.s + (k === 'sam' ? 3400 : 820)) {
   const w = W(s);
   const f = { k, s, u: R(w * .4, -w * .4), y: R(170, 60), t: 0, age: 0, v: V(), p: V(), fire: R(2.4, 1.2), ph: R(9), hit: 0, on: 1, psp: 80 };
   if (k === 'dep') { // ground target
-    const i = G.dn++; if (world) { const a = Math.floor(i / 2) * 2.09 + .7; for (let q = 0; q < 60; q++) { const d = R(2500, 1350), b = a + R(.35, -.35); f.p.set(Math.cos(b) * d, 0, Math.sin(b) * d); f.p.y = arenaH(f.p.x, f.p.z); if (f.p.y > 3 && f.p.y < 130) break; } f.p.y += 6; f.s = -f.p.z; } else { f.s = G.ds; f.u = (i % 2 ? 1 : -1) * W(f.s) * R(.36, .2); f.y = Math.max(0, H(C(f.s) + f.u, f.s)) - .5; }
+    const i = G.dn++; if (world) { const a = Math.floor(i / 2) * 2.09 + .7; for (let q = 0; q < 60; q++) { const d = R(2500, 1350), b = a + R(.35, -.35); f.p.set(Math.cos(b) * d, 0, Math.sin(b) * d); f.p.y = arenaH(f.p.x, f.p.z); if (f.p.y > 3 && f.p.y < 130 && !nearHome(f.p.x, f.p.z, 200)) break; } f.p.y += 6; f.s = -f.p.z; } else { f.s = G.ds; f.u = (i % 2 ? 1 : -1) * W(f.s) * R(.36, .2); f.y = Math.max(0, H(C(f.s) + f.u, f.s)) - .5; }
     const m = make('dep', depGeos[0], 1.7); m.geometry = depGeos[i % 2]; Object.assign(f, { hp: world ? 12 : 8, r: world ? 27 : 25, m, pts: 250, ammo: 0, fire: 1e9 }); f.max = f.hp; foes.push(f); return f;
   }
   if (world) { // anywhere round the player, or on the ground out of town
     let a = P.yaw + R(2.2, -2.2), d = R(1150, 850); f.p.set(P.x + Math.sin(a) * d, clamp(P.y + R(130, -90), 230, 760), -P.s - Math.cos(a) * d); const l = Math.hypot(f.p.x, f.p.z); if (l > EDGE - 200) f.p.multiplyScalar((EDGE - 200) / l).setY(380);
-    if (k === 'sam') { for (let i = 0; i < 40; i++) { a = R(6.283); d = R(3200, CITY + 200); f.p.set(Math.cos(a) * d, 0, Math.sin(a) * d); f.p.y = arenaH(f.p.x, f.p.z); if (i < 30 && Math.hypot(f.p.x - P.x, f.p.z + P.s) < 1200) continue; const l2 = Math.hypot(f.p.x, f.p.z); if (f.p.y > 3 && f.p.y < 140 && l2 > CITY + 150 && l2 < EDGE - 100) break; } f.p.y += 6; }
+    if (k === 'sam') { for (let i = 0; i < 40; i++) { a = R(6.283); d = R(3200, CITY + 200); f.p.set(Math.cos(a) * d, 0, Math.sin(a) * d); f.p.y = arenaH(f.p.x, f.p.z); if (i < 30 && Math.hypot(f.p.x - P.x, f.p.z + P.s) < 1200) continue; const l2 = Math.hypot(f.p.x, f.p.z); if (f.p.y > 3 && f.p.y < 140 && l2 > CITY + 150 && l2 < EDGE - 100 && !nearHome(f.p.x, f.p.z, 250)) break; } f.p.y += 6; }
     Object.assign(f, { yaw: Math.atan2(P.x - f.p.x, f.p.z + P.s), pit: 0, yr: 0, st: 'chase', stT: R(2, 1), ct: 0, ev: 0, dir: 1, a: R(6.28) });
   }
   if (k === 'jet') Object.assign(f, { hp: world ? JHP2 + (G.round - 10) * 3 : JHP + G.round * 3, r: 13, pl: R(4, 2.5), bst: 0, gap: R(290, 170), ...foeType(), pts: 300 });
@@ -896,6 +970,7 @@ function hurt(d, why) {
   if (!G.on || G.dead) return; G.shT = 0;
   if (G.sh > 0) { const a = Math.min(G.sh, d); G.sh -= a; d -= a; G.bub = 1; tone(900, .25, .2, 200, 'sawtooth'); if (d < .5) { G.shake = Math.min(1, G.shake + .2); return; } }
   if (G.phase === 'fight' || G.phase === 'intro') G.hurtR = 1; G.hull -= d; G.flash = 1; G.shake = Math.min(1.4, G.shake + d / 28); hiss(.45, 900, .6, 80); if (navigator.vibrate) try { navigator.vibrate(60); } catch (e) {}
+  if (G.hull <= 0 && (G.drill || G.phase === 'home')) { boom(pos, .8, -P.vs * .5); $('msg').textContent = ''; $('fade').classList.add('on'); setTimeout(() => $('fade').classList.remove('on'), 120); if (G.drill) { G.hull = G.jet.hull; G.flash = 0; start2(); say('Crashed', 'Try that approach again', 2.4); } else { G.hull = 1; G.skip = true; G.phase = 'clear'; G.pt = 1; P.safe = 9; say('Crash landing', 'The crew pulled you clear', 2); } return; }
   if (G.hull <= 0) { G.hull = 0; G.dead = .001; G.why = why; boom(pos, 1.7, -P.vs * .7); hiss(1.6, 1400, 1, 50); }
 }
 function points(n, what) { const x = 1 + Math.min(G.chain, 6) * .5; G.score += Math.round(n * x); if (what) say('', `${what} +${Math.round(n * x)}`, 1.1); }
@@ -906,12 +981,75 @@ function kill(f) {
 let msgT = 0;
 function say(big, small, t = 2) { if (!big && msgT > 1.3 && $('msg').firstChild?.nodeName === 'B') return; $('msg').textContent = ''; if (big) { const b = document.createElement('b'); b.textContent = big; $('msg').append(b); } $('msg').append(small || ''); msgT = t; }
 
+/* ---------- taking off and landing ---------- */
+const gearM = new T.Mesh(gearGeo, paint), hookM = new T.Mesh(hookGeo, paint); gearM.castShadow = true; gearM.visible = hookM.visible = false; body.add(gearM, hookM);
+const HELP = () => [1, .6, .25][save.diff], holding = () => pressing() || P.gnd && G.svc === 2 && inp.held.size > 0, VA = () => HOME.ship ? 74 : 86, homeD = () => Math.hypot(P.x - HX, P.s + HZ);
+function park(msg) { // lined up and ready to go: end of the runway, or on the catapult
+  Object.assign(P, HOME.ship ? { x: HX + 8, s: -(HZ - 60), yaw: 0 } : { x: HX, s: -(RUN.s - 70), yaw: 0 }, { y: HOME.y + GHT, v: 0, vx: 0, vy: 0, vs: 0, pitch: 0, roll: 0, yr: 0, push: 0, gnd: true, gear: 1, gt: 1, wire: 0, up: 0 }); pos.set(P.x, P.y, -P.s); camYaw = P.yaw; camP = 0; G.svc = 2; G.stop = 0; inp.held.clear(); if (msg) $('fade').classList.add('on'), setTimeout(() => $('fade').classList.remove('on'), 60);
+}
+function gear(d) { if (!world || P.gnd || G.dead || d === P.gt) return; P.gt = d; hiss(.5, 500, .25, 260); tone(d ? 300 : 420, .18, .1, d ? 220 : 560, 'triangle'); }
+const canLand = () => world && G.on && !G.dead && !P.gnd && P.up <= 0 && (G.phase === 'fight' || G.phase === 'home' || G.phase === 'drill') && homeD() < 3200;
+function touch1() { // wheels meet the runway or the deck
+  const a = approach(), sink = -P.vy, off = Math.abs(a.l), er = Math.abs(a.e), ship = HOME.ship; P.gnd = true; P.roll = 0; P.yr = 0; P.bolt = 0; G.svc = 0; G.stop = 0; G.shake = Math.min(1, .15 + sink / 18); hiss(.35, 2600, .5, 900); for (const x of [-1.8, 1.8]) for (let i = 0; i < 6; i++) smoke.add(v1.set(P.x + x * Math.cos(P.yaw), P.y - 2, -P.s + x * Math.sin(P.yaw)), rv(6), 1.1, 1.5, 7, [.8, .8, .82], .55, 1);
+  const early = ship && a.d >= 50; P.wire = 0; if (ship) hookWire(a); const hard = sink > (ship ? 11 : 9); if (sink > (ship ? 17 : 15)) hurt(40, 'You hit the ground too hard.'); else if (hard) hurt(12, 'You hit the ground too hard.');
+  G.gr = !ship && off > RUN.hw - 3 ? 0 : hard ? 1 : sink < 5.2 && off < (ship ? 5 : 7) && er < .12 && (ship ? !early : Math.abs(a.d) < 190) ? 3 : 2; P.pitch = .03; }
+function hookWire(a) { if (Math.abs(a.l) < 15 && Math.abs(a.e) < .35 && a.d < 50 && a.d > -60) { P.wire = 1; tone(140, .7, .25, 60, 'sawtooth'); hiss(.8, 700, .5, 120); G.shake = Math.max(G.shake, .6); } else if (a.d <= -60 && !P.bolt) { P.bolt = 1; G.gr = 0; say('Missed the wires', 'Climb away and try again', 2.4); } }
+const GRADE2 = ['Off the line', 'Rough landing', 'Good landing', 'Perfect landing'];
+function roll2(dt) { // on the wheels: hold to go, let go to brake
+  const ship = HOME.ship, go = holding(), A = HELP(), a = approach(), on = padY(P.x, -P.s) !== null, cat = ship && !P.wire && G.svc === 2; if (on) P.safe = Math.max(P.safe, .3);
+  if (ship && !P.wire && !G.svc) hookWire(a); if (G.svc === 1) P.v = 0; else if (P.wire) P.v = Math.max(0, P.v - 42 * dt); else if (cat) { if (go && P.v < 1) { hiss(1.2, 1600, .8, 200); tone(90, 1, .3, 220, 'sawtooth'); } if (go || P.v > 1) { P.v += 36 * dt; G.shake = Math.max(G.shake, .25); for (let i = 0; i < 2; i++) smoke.add(v1.set(P.x + R(3, -3), HOME.y + .4, -P.s + R(8)), rv(5), 1, 1.5, 7, WHITE, .5, 1); } }
+  else if (ship) P.v = Math.max(P.v, 78); else if (go) P.v = Math.min(200, P.v + 21 * dt); else P.v = Math.max(0, P.v - (on ? 17 : 32) * dt);
+  if (!cat) { P.yaw += inp.x * .5 * Math.min(1, P.v / 30) * dt; if (on && !ship) { const h = Math.abs(wrap(P.yaw)) < 1.57 ? 0 : Math.PI, l = (P.x - HX) * Math.cos(h); P.yaw += clamp(wrap(h - clamp(l / 90, -.25, .25) - P.yaw), -.3, .3) * (.5 + A) * (1 - Math.abs(inp.x) * .7) * Math.min(1, P.v / 20) * dt; } }
+  P.roll = lerp(P.roll, 0, ease(6, dt)); P.pitch = lerp(P.pitch, P.v > 62 && go && !ship ? .09 : 0, ease(3, dt)); const over = padY(P.x, -P.s) === null && ship;
+  if (!P.wire && (over || !ship && P.v > 74 && go && (inp.y > .1 || P.v > 92))) { P.gnd = false; P.up = 2.6; P.gt = 0; G.svc = 0; P.pitch = .1; P.v = Math.max(P.v, 82); G.bf = Math.max(G.bf, .6); tone(520, .25, .12, 980, 'triangle'); return; }
+  if (P.v < 1.2 && !go && !G.svc) { P.v = 0; if ((G.stop += dt) > .5) service(); }
+}
+function service() { // ground crew: full repair, full load
+  G.svc = 1; P.wire = 0; const j = G.jet, g = G.gr | 0; Object.assign(G, { hull: j.hull, sh: j.shield, fl: j.flares, ms: j.msl, bf: 1, bl: 0, lc: 0 }); const cash = [0, 25, 50, 80][g]; G.landed = (G.landed || 0) + (g ? 1 : 0); if (G.phase !== 'drill') { if (cash) earn(cash); G.score += [0, 150, 300, 500][g]; }
+  $('msg').textContent = ''; say(GRADE2[g], G.phase === 'drill' ? 'Repaired and rearmed' : cash ? `Repaired and rearmed. ${cash} salvage` : 'Repaired and rearmed', 2.6); tone(620, .3, .2, 1400, 'triangle'); G.wait = 2;
+}
+function baseStep(dt) { // gear, moving deck, landing lights
+  P.up = Math.max(0, (P.up || 0) - dt); if (HOME.ship && HOME.deck) { HOME.y = 22 + .8 * Math.sin(U.t.value * .55) + .35 * Math.sin(U.t.value * .93); HOME.deck.position.y = HOME.y; HOME.esc.forEach((m, i) => { m.position.y = .5 * Math.sin(U.t.value * .8 + i * 2); m.rotation.z = .02 * Math.sin(U.t.value * .6 + i); }); }
+  P.gear = clamp(P.gear + Math.sign(P.gt - P.gear) * dt * 1.4, 0, 1); if (Math.abs(P.gt - P.gear) < dt * 1.5) P.gear = P.gt; gearM.visible = P.gear > .02; gearM.scale.set(1, Math.max(.05, P.gear), 1); hookM.visible = HOME.ship && P.gear > .5 && !(P.gnd && G.svc);
+  if (G.wait > 0 && (G.wait -= dt) <= 0) { if (G.phase === 'home') { G.based = true; G.phase = 'clear'; G.pt = 9; } else if (P.gnd) { park(1); cueTake(3); } }
+  if (homeD() < 4200 && !G.attract) { const a = approach(), w = (P.y - HOME.y - GHT) / Math.max(60, a.d), rx = Math.cos(a.h), rz = Math.sin(a.h); for (let i = 0; i < 4; i++) { const o = -(HOME.ship ? 20 : 34) - i * 3.4, up = w > GLIDE + (i - 1.5) * .012; v1.set(a.x + rx * o, HOME.y + .8, a.z + rz * o); glow.add(v1, v2.set(0, 0, 0), .03, clamp(a.d / 260, 1.4, 6), 1, up ? [1, 1, 1] : [1, .1, .08], .9); } } // white means high, red means low
+}
+const cueTake = t => say('', touch ? 'Hold the screen to take off' : 'Hold B to take off', t);
+function cue() { // one line of advice, or nothing
+  if (!world || G.dead || G.phase === 'clear' || G.phase === 'failed') return ''; if (P.gnd) return G.svc === 2 && P.v < 2 ? (touch ? 'Hold the screen to take off' : 'Hold B to take off') : P.v > 2 && !G.svc && !P.wire && !HOME.ship && !holding() ? 'Braking' : '';
+  if (P.gt) { const a = approach(), y = P.y - HOME.y - GHT; if (!a.ok) return 'Turn toward the runway marker'; if (a.d < 60) return y > 25 ? 'Too far along. Hold to go around' : 'Lift the nose gently'; const h = y - a.d * GLIDE, k = a.l + Math.sin(-a.e) * a.d * .25; return Math.abs(k) > 14 + a.d * .04 ? (k > 0 ? 'Go left' : 'Go right') : h > 12 + a.d * .025 ? 'Too high' : h < -8 - a.d * .018 ? 'Too low' : 'On course'; }
+  return G.phase === 'home' || G.phase === 'drill' ? homeD() < 3200 ? 'Tap Land when you are ready' : 'Fly back to base' : '';
+}
+// airliners use the same runway: land, taxi back, take off again
+const TAXI = [[1832, 381], [1890, 400], [1890, 1085]], clearRw = () => !(P.gnd || P.gt || G.phase === 'home') && G.phase !== 'intro';
+function job(a, dt) {
+  const go = (x, z, r, v, k) => { const t = wrap(Math.atan2(x - a.p.x, a.p.z - z) - a.yaw); a.yr = lerp(a.yr, clamp(t * 1.4, -r, r), ease(a.g ? 5 : 1.2, dt)); a.yaw += a.yr * dt; a.sp += clamp(v - a.sp, -(k || 6) * dt, (k || 6) * dt); }, gy2 = RUN.y + LG, climb = (y, r) => { a.p.y += clamp(y - a.p.y, -r * dt, r * dt); }; a.pt = 0; a.g = false;
+  if (a.job === 'down') { const w = a.leg ? [3000, 2450, 230] : [3000, -400, 330]; go(w[0], w[1], .2, 105); climb(w[2], 9); if (Math.hypot(a.p.x - w[0], a.p.z - w[1]) < 220 || a.leg && a.p.z > 2450) { if (a.leg) { a.job = 'turn'; } else a.leg = 1; } }
+  else if (a.job === 'turn') { a.yr = lerp(a.yr, .165, ease(1.2, dt)); a.yaw += a.yr * dt; a.sp += clamp(96 - a.sp, -4 * dt, 4 * dt); climb(150, 7); if (Math.abs(wrap(a.yaw)) < .35) a.job = 'final'; }
+  else if (a.job === 'final') { const d = a.p.z - (RUN.s - 180); go(HX, a.p.z - Math.max(180, Math.min(420, d)), .2, 82, 4); climb(gy2 + Math.max(0, d) * GLIDE, 9); a.pt = d < 90 ? .05 : .01; if (d > 250 && !clearRw()) { a.job = null; a.g = false; } else if (a.p.y <= gy2 + .4) { a.p.y = gy2; a.job = 'roll'; for (const x of [-4, 4]) for (let i = 0; i < 5; i++) smoke.add(v1.set(a.p.x + x, RUN.y + .5, a.p.z), rv(6), 1.2, 2, 9, [.8, .8, .82], .5, 1); } }
+  else if (a.job === 'roll') { a.g = true; a.p.y = gy2; go(HX, a.p.z - 200, .1, 17, 6.5); if (a.p.z < 440) { a.job = 'taxi'; a.leg = 0; } }
+  else if (a.job === 'taxi') { a.g = true; a.p.y = gy2 - .2; const w = TAXI[a.leg]; go(w[0], w[1], .6, a.leg === 1 || a.leg === 2 && a.p.z < 1040 ? 21 : 11, 4); if (Math.hypot(a.p.x - w[0], a.p.z - w[1]) < 22 && ++a.leg >= TAXI.length) a.job = 'hold'; }
+  else if (a.job === 'hold') { a.g = true; a.p.y = gy2 - .2; a.sp = Math.max(0, a.sp - 8 * dt); a.yr = 0; if (clearRw() && G.pt > 6 && !(homeD() < 1500 && P.y < 250) && !G.ln.some(o => o !== a && /final|roll|line|tko/.test(o.job) && (o.job !== 'final' || o.p.z < 2200))) { a.job = 'line'; a.leg = 0; } }
+  else if (a.job === 'line') { a.g = true; a.p.y = gy2; if (!a.leg) { go(1877, 1157, .6, 10, 4); if (Math.hypot(a.p.x - 1877, a.p.z - 1157) < 20) a.leg = 1; } else if (a.p.x > HX + 24 || Math.abs(wrap(a.yaw)) > .5) { go(HX - 2, a.p.z - 28, .6, 9, 4); } else { go(HX, a.p.z - 120, .3, 9, 4); if (Math.abs(wrap(a.yaw)) < .06) a.job = 'tko'; } }
+  else if (a.job === 'tko') { a.g = a.p.y < gy2 + 1; go(HX, a.p.z - 300, .1, 105, 8); if (a.sp > 76) { a.p.y += Math.min(13, (a.sp - 74) * .8) * dt; a.pt = .16; } if (a.p.y > 190) { a.job = null; spot(a.wp, 0, 500, EDGE - 900, a.alt, a.alt); } }
+  a.p.x += Math.sin(a.yaw) * a.sp * dt; a.p.z -= Math.cos(a.yaw) * a.sp * dt; return a.g ? 0 : -a.yr * 1.7;
+}
+function tower(dt) { // sends the next airliner in
+  if (HOME.ship || !G.ln.length) return; if ((G.tw = (G.tw || 0) - dt) > 0 || !clearRw() || G.ln.filter(a => a.job).length > 1) return; const a = G.ln.filter(a => !a.job && !a.hurt).sort((p, q) => Math.hypot(p.p.x - 3000, p.p.z + 400) - Math.hypot(q.p.x - 3000, q.p.z + 400))[0]; if (a) { a.job = 'down'; a.leg = 0; G.tw = 45; }
+}
+/* ---------- landing practice: no enemies, no score ---------- */
+function drill(ship) {
+  clear(); G.round = 0; begin(1); const p = G.plan = { type: 'drill', foe: 'MiG-29', air: 1, jets: 0, bombers: 0, boss: false, sam: false, reg: ship ? 3 : 0, sky: ship ? 9 : 0, lap: 0, need: 0 };
+  Object.assign(G, { phase: 'drill', drill: ship ? 2 : 1, pt: 0, city: 100, medals: null, landed: 0, ln: [], lnN: 0, lw: '', fl: G.jet.flares, ms: G.jet.msl, sh: G.jet.shield }); time = p.sky; setWorld(1, p.reg); setWeather(); light(1); bakeSky(); start2(); populate(); say(ship ? 'Carrier landing' : 'Runway landing', 'Fly through the boxes', 4); show('play');
+}
+function start2() { const a = approach(HX, HZ + 2500, 0), d = 2300; Object.assign(P, { x: a.x - Math.sin(a.h) * d, s: -(a.z + Math.cos(a.h) * d), y: HOME.y + 150, yaw: a.h, pitch: 0, roll: 0, yr: 0, v: 130, push: 0, safe: 1, gnd: false, gear: 0, gt: 0, up: 0, wire: 0 }); camYaw = P.yaw; camP = 0; G.svc = 0; }
+
 /* ---------- a flight ---------- */
-function clear() { for (const f of foes) free(f.k, f.m); for (const r of rockets) free('rk', r.m); foes = []; rockets = []; shots = []; flares = []; orbs = []; for (const b of [...mine2, bossBeam]) b.off(); bubble.material.opacity = 0; ally.visible = false; for (const m of gateMesh) m.visible = false; G.ally = null; G.gates = []; for (const a of G.ln || []) free('air', a.m); G.ln = []; }
-function begin() {
+function clear() { Object.assign(P, { gnd: false, gear: 0, gt: 0, wire: 0, up: 0 }); gearM.visible = hookM.visible = false; G.wait = 0; for (const f of foes) free(f.k, f.m); for (const r of rockets) free('rk', r.m); foes = []; rockets = []; shots = []; flares = []; orbs = []; for (const b of [...mine2, bossBeam]) b.off(); bubble.material.opacity = 0; ally.visible = false; for (const m of gateMesh) m.visible = false; G.ally = null; G.gates = []; for (const a of G.ln || []) free('air', a.m); G.ln = []; }
+function begin(dr) {
   clear(); setWorld(0); inp.mouse = inp.drag = null; inp.held.clear(); const j = dress(); Object.assign(P, { s: 0, x: C(0), y: 62, yaw: 0, pitch: 0, roll: 0, yr: 0, v: 150, push: 0, safe: 3, vx: 0, vy: 0, vs: 150 });
   Object.assign(G, { on: true, paused: false, attract: false, dead: 0, hull: j.hull, flT: 0, flCd: 0, msT: 0, msCd: 0, lz: 0, lc: 0, lg: 0, sm: 0, slow: 0, roll: 0, rollCd: 0, rdir: 1, boost: 0, bf: 1, bl: 0, bw: 0, bk: 0, ab: false, cr: 150, mc: 0, shT: 9, bub: 0, score: 0, cash: 0, kills: 0, decoy: 0, rings: 0, chain: 0, chainT: 0, dist: 0, tail: 0, shake: 0, flash: 0, gun: 0, side: 1, lock: 0, tgt: null, radar: 0, beep: 0, t: 0, low: 0, why: '', w: null });
-  terrain(true); camYaw = 0; body.visible = true; if (gy.live) { pickAngle(); level(); } startRound(clamp(save.start, 1, save.reach)); light(1); show('play');
+  terrain(true); camYaw = 0; body.visible = true; if (gy.live) { pickAngle(); level(); } G.based = G.skip = false; G.drill = 0; if (dr) return; startRound(clamp(save.start, 1, save.reach)); light(1); show('play');
 }
 function finish() { // ends the flight once, then the valley scene carries on behind the results
   G.on = false; G.dead = 0; G.shake = 0; G.attract = true; body.visible = true; clear(); setWeather(); G.slow = G.roll = 0; setWorld(0, REGIONS.indexOf(RG)); tracer.count = 0; P.push = P.roll = P.pitch = 0; const old = save.best, sc = Math.floor(G.score); save.best = Math.max(old, sc); store();
@@ -930,30 +1068,34 @@ function step(dt) {
   U.t.value += dt; const auto = G.attract;
   if (auto) { const a = Math.atan(slope(P.s + 60)); inp.x = clamp(((C(P.s + 90) - P.x) / 90 - Math.tan(P.yaw)) * 1.5, -.8, .8); inp.y = clamp((88 + 22 * Math.sin(P.s / 400) - P.y) / 40, -.6, .6); P.yaw += (a - P.yaw) * ease(1, dt); } else steer(dt);
   /* flight */
-  const j = G.jet || JETS[save.jet]; const want = G.on && !G.dead && !G.paused && pressing(); if (!want) G.bl = 0; const ab = want && !G.bl && G.bf > 0; // afterburner: six seconds, then nine to refill
+  const j = G.jet || JETS[save.jet]; const want = G.on && !G.dead && !G.paused && pressing(); if (!want) G.bl = 0; if (want && P.gt && !P.gnd && P.gear > .9) gear(0); const ab = want && !P.gnd && !G.bl && G.bf > 0; // afterburner: six seconds, then nine to refill
   if (ab !== !!G.ab) { G.ab = ab; if (ab) { hiss(.9, 900, .5, 2600); if (!calm) G.shake = Math.max(G.shake || 0, .35); } }
-  if (ab) { G.bf = Math.max(0, G.bf - dt / 6); G.bw = .7; if (!G.bf) G.bl = 1; } else if (G.on && (G.bw = (G.bw || 0) - dt) <= 0) G.bf = Math.min(1, G.bf + dt / 9); G.bk = lerp(G.bk || 0, ab ? 1 : 0, ease(ab ? 3.4 : 2.2, dt));
-  G.cr = (auto ? 120 : Math.min(205, 146 + Math.min(9, G.round || 1) * 6)) * j.speed; P.v = lerp(P.v, G.cr * (1 + .42 * (G.on ? G.boost || 0 : 0) + (ab ? .8 : 0)), ease(ab ? 1.9 : G.boost > .2 ? 1.6 : G.bk > .1 ? 1.1 : .6, dt)); if (G.boost) G.boost = Math.max(0, G.boost - dt * .45);
+  if (ab) { G.bf = Math.max(0, G.bf - dt / 6); G.bw = .7; if (!G.bf) G.bl = 1; } else if (G.on && (G.bw = (G.bw || 0) - dt) <= 0) G.bf = Math.min(1, G.bf + dt / 9); G.bk = lerp(G.bk || 0, ab || P.gnd && G.svc !== 1 && !P.wire && holding() ? 1 : 0, ease(ab ? 3.4 : 2.2, dt));
+  G.cr = (auto ? 120 : Math.min(205, 146 + Math.min(9, G.round || 1) * 6)) * j.speed; if (!P.gnd) P.v = lerp(P.v, P.gt && !auto ? VA() : G.cr * (1 + .42 * (G.on ? G.boost || 0 : 0) + (ab ? .8 : 0)), ease(ab ? 1.9 : G.boost > .2 ? 1.6 : G.bk > .1 ? 1.1 : .6, dt)); if (G.boost) G.boost = Math.max(0, G.boost - dt * .45);
   if (G.dead) { G.dead += dt; P.roll += dt * 5; P.pitch = lerp(P.pitch, -.5, ease(1, dt)); P.v = lerp(P.v, 40, ease(1.4, dt)); body.visible = G.dead < .15; if (G.dead > 2.1) { finish(); return; } }
+  else if (P.gnd) roll2(dt);
   else if (world) { // free flight: tilt sets how fast the nose swings round, so you can turn all the way about
-    let want = inp.x * 1.08 * j.turn * kt; const l = Math.hypot(P.x, P.s); if (l > EDGE + 120) want = clamp(wrap(Math.atan2(-P.x, -P.s) - P.yaw) * 2, -1.6, 1.6);
-    P.yr = lerp(P.yr, want, ease(4.2 * kt, dt)); P.yaw += P.yr * dt; P.pitch = lerp(P.pitch, inp.y * .85, ease(2.8 * j.turn * kt, dt)); P.roll = lerp(P.roll, -P.yr * 1.15, ease(6, dt));
+    let want = inp.x * 1.08 * j.turn * kt * (P.gt ? .62 : 1), pt = inp.y * .85; if (P.up > 0) pt = Math.max(pt, .15); if (P.gt) { // wheels down: gentler controls, and some help holding the line
+      const a = approach(), A = HELP(); pt = inp.y * .45; if (a.ok && a.d > (HOME.ship ? -40 : -700)) { const des = a.h - clamp(a.l / (220 + Math.max(0, a.d) * .3), -.45, .45), y = P.y - HOME.y - GHT; let q = clamp(-GLIDE + (Math.max(0, a.d) * GLIDE - y) / 170, -.22, .14); if (y < 6 && !HOME.ship) q = Math.max(q, -.045); want += clamp(wrap(des - P.yaw) * 1.7, -.5, .5) * A * (1 - Math.abs(inp.x) * .75); pt += q * A * (1 - Math.abs(inp.y) * .8); if (y < 9) pt = Math.max(pt, -.1); } }
+    const l = Math.hypot(P.x, P.s); if (l > EDGE + 120) want = clamp(wrap(Math.atan2(-P.x, -P.s) - P.yaw) * 2, -1.6, 1.6);
+    P.yr = lerp(P.yr, want, ease(4.2 * kt, dt)); P.yaw += P.yr * dt; P.pitch = lerp(P.pitch, pt, ease(2.8 * j.turn * kt, dt)); P.roll = lerp(P.roll, -P.yr * 1.15, ease(6, dt));
   } else {
     const base = Math.atan(slope(P.s + 30)) * (auto ? 1 : .72); P.yaw = lerp(P.yaw, base + inp.x * .82 * Math.min(1.1, j.turn), ease(2.5 * j.turn * kt, dt)); P.pitch = lerp(P.pitch, inp.y * (inp.y > 0 ? .62 : .55), ease(3.1 * j.turn * kt, dt));
     const over = Math.abs(P.x - C(P.s)) - W(P.s) - 420; if (over > 0) { P.yaw = lerp(P.yaw, base - Math.sign(P.x - C(P.s)) * .9, ease(3, dt)); if (over > 260) P.x -= Math.sign(P.x - C(P.s)) * (over - 260); } // past the ridge line you are turned back to the valley
     P.roll = lerp(P.roll, -inp.x * 1.15 - (P.yaw - camYaw) * .5, ease(5, dt));
   }
   const cp = Math.cos(P.pitch); fwd.set(Math.sin(P.yaw) * cp, Math.sin(P.pitch), -Math.cos(P.yaw) * cp); P.vx = fwd.x * P.v + P.push; P.vy = fwd.y * P.v; P.vs = -fwd.z * P.v; P.push *= Math.max(0, 1 - 3 * dt);
-  const top = world ? TOP : 700; if (P.y > top - 15) P.vy = Math.min(P.vy, (top - P.y) * 2); P.x += P.vx * dt; P.y += P.vy * dt; const ps = P.s; P.s += P.vs * dt; P.safe -= dt;
-  if (G.on) { G.rollCd -= dt; if (G.roll > 0 && !G.dead) { G.roll = Math.max(0, G.roll - dt); const v = 95 * Math.sin(Math.PI * (1 - G.roll / ROLL)) * G.rdir; P.x += Math.cos(P.yaw) * v * dt; P.s -= Math.sin(P.yaw) * v * dt; } gateStep(ps); } weather(dt); airborne(dt); if (!G.dead) G.dist = (G.dist || 0) + P.v * dt;
+  const top = world ? TOP : 700; if (P.y > top - 15) P.vy = Math.min(P.vy, (top - P.y) * 2); if (P.gnd) P.vy = 0; P.x += P.vx * dt; P.y += P.vy * dt; const ps = P.s; P.s += P.vs * dt; P.safe -= dt;
+  if (G.on) { G.rollCd -= dt; if (G.roll > 0 && !G.dead) { G.roll = Math.max(0, G.roll - dt); const v = 95 * Math.sin(Math.PI * (1 - G.roll / ROLL)) * G.rdir; P.x += Math.cos(P.yaw) * v * dt; P.s -= Math.sin(P.yaw) * v * dt; } gateStep(ps); } weather(dt); if (!P.gnd) airborne(dt); if (world) baseStep(dt); if (!G.dead) G.dist = (G.dist || 0) + P.v * dt;
   /* scenery contact */
-  const gnd = Math.max(0, H(P.x, P.s)); let side = Math.sign(P.x - C(P.s)) || 1;
+  if (P.gnd) P.y = floorY(P.x, P.s, P.y) + GHT; else if (world && !G.dead && P.up <= 0 && P.gear > .8) { const d = padY(P.x, -P.s); if (d !== null && P.y <= d + 2.75 && P.y > d - 5) { touch1(); P.y = d + GHT; } }
+  const gnd = P.gnd ? -99 : floorY(P.x, P.s, P.y); let side = Math.sign(P.x - C(P.s)) || 1;
   if (P.y < gnd + 2.6) {
     const wall = !world && Math.abs(P.x - C(P.s)) > W(P.s) * .92; if (P.safe <= 0 && !auto && !G.dead) { hurt(wall ? 24 : 12, wall ? 'You hit the valley wall.' : gnd ? 'You hit the ground.' : 'You hit the river.'); P.safe = .9; for (let i = 0; i < 14; i++) { rv(26); v3.y = Math.abs(v3.y) + 10; v3.z -= P.vs * .5; smoke.add(v1.set(P.x, gnd + 1, -P.s), v3, 1, 4, 18, gnd ? [.75, .55, .45] : WHITE, .7, 1); } }
-    if (wall) { P.push = -side * 75; for (let i = 0; i < 24 && H(P.x, P.s) > P.y - 3; i++) P.x -= side * 2; P.yaw -= side * .12; } P.y = Math.max(P.y, Math.max(0, H(P.x, P.s)) + 2.8); P.pitch = Math.max(P.pitch, world ? .4 : .16);
+    if (wall) { P.push = -side * 75; for (let i = 0; i < 24 && H(P.x, P.s) > P.y - 3; i++) P.x -= side * 2; P.yaw -= side * .12; } P.y = Math.max(P.y, floorY(P.x, P.s, P.y) + 2.8); P.pitch = Math.max(P.pitch, world ? .4 : .16);
   }
   if (world && !G.dead) {
-    const t = inTower(P.x, P.y, -P.s, 4); if (t) { const dx = P.x - t.x, dz = -P.s - t.z, px = t.w + 5 - Math.abs(dx), pz = t.d + 5 - Math.abs(dz); if (P.y > t.top - 6) { P.y = t.top + 5; P.pitch = Math.max(P.pitch, .3); } else if (px < pz) P.x += Math.sign(dx) * px; else P.s -= Math.sign(dz) * pz; if (P.safe <= 0) { hurt(28, 'You clipped a tower.'); P.safe = .9; } }
+    const t = inTower(P.x, P.y, -P.s, 4); if (t) { const dx = P.x - t.x, dz = -P.s - t.z, px = t.w + 5 - Math.abs(dx), pz = t.d + 5 - Math.abs(dz); if (P.y > t.top - 6) { P.y = t.top + 5; P.pitch = Math.max(P.pitch, .3); } else if (px < pz) P.x += Math.sign(dx) * px; else P.s -= Math.sign(dz) * pz; if (P.safe <= 0) { hurt(28, t.ship ? 'You hit the ship.' : t.h ? 'You clipped a tower.' : 'You hit a building.'); P.safe = .9; } }
     for (const g of arings) { g.cd -= dt; g.m.visible = g.cd <= 0; g.m.rotation.y += dt * .5; if (g.cd <= 0 && v1.set(P.x, P.y, -P.s).distanceTo(g.m.position) < 32) { g.cd = 18; supply(j, g.m.position.x, g.m.position.y, g.m.position.z); } }
   }
   if (!world && !auto && !G.dead) for (const c of chunks) {
@@ -968,7 +1110,7 @@ function step(dt) {
   ship.position.copy(pos); body.rotation.set(P.pitch, -P.yaw, P.roll - (G.on && G.roll > 0 ? G.rdir * 6.2832 * smooth(1 - G.roll / ROLL, 0, 1) : 0));
   flames.forEach((f, i) => { f.scale.set(1 + .3 * (G.bk || 0), 1 + .3 * (G.bk || 0), R(1.25, .8) * (P.v / 150) * (1 + .9 * (G.bk || 0))); const q = j.noz[i % j.noz.length]; f.visible = i < j.noz.length; f.position.set(q[0], q[1], q[2]); });
   if (!G.dead && Math.abs(P.roll) > .5) for (const x of [-j.tip, j.tip]) { v1.set(x, 0, 4.5).applyEuler(body.rotation).add(pos); smoke.add(v1, v2.set(0, 0, -P.vs * .06), .45, .7, 1.4, WHITE, .35); }
-  const sg = Math.max(0, H(P.x, P.s)); shade.position.set(P.x, sg + .7, -P.s); shade.rotation.set(0, -P.yaw, 0); shade.scale.setScalar(clamp(1.3 - (P.y - sg) / 260, .5, 1.3)); shade.material.opacity = (U.fS.value > .5 ? .45 : 1) * (body.visible ? clamp(.5 - (P.y - sg) / 320, .06, .5) : 0);
+  const sg = floorY(P.x, P.s, P.y); shade.position.set(P.x, sg + .7, -P.s); shade.rotation.set(0, -P.yaw, 0); shade.scale.setScalar(clamp(1.3 - (P.y - sg) / 260, .5, 1.3)); shade.material.opacity = (U.fS.value > .5 ? .45 : 1) * (body.visible ? clamp(.5 - (P.y - sg) / 320, .06, .5) : 0);
   if (G.on) fight(dt, j, real);
   glow.step(dt); smoke.step(dt);
   /* camera */
@@ -976,7 +1118,7 @@ function step(dt) {
   if (auto) { const a = Math.PI - .62 + .34 * Math.sin(U.t.value * .16 + .9), port = vw < vh; v1.set(P.x + Math.sin(a) * 21, P.y + 5 + 3 * Math.sin(a * .7), -P.s + Math.cos(a) * 21 * .9); const g = Math.max(0, H(v1.x, -v1.z)) + 4; if (v1.y < g) v1.y = g; cam.position.copy(v1); cam.up.set(0, 1, 0); cam.lookAt(look.set(P.x, P.y + (port ? -.5 : 0), -P.s)); if (port) cam.rotateX(-.06); else { cam.rotateY(-.3); cam.rotateX(.09); } camYaw = P.yaw; }
   else {
     camYaw = lerp(camYaw, P.yaw, ease(4.5, dt)); camP = lerp(camP, P.pitch, ease(4, dt)); const D = vw < vh ? 25 : 20;
-    cam.position.set(P.x - Math.sin(camYaw) * D, P.y + 5.6 - Math.sin(camP) * D * .75, -P.s + Math.cos(camYaw) * D); const g = Math.max(0, H(cam.position.x, -cam.position.z)) + 2.5; if (cam.position.y < g) cam.position.y = g;
+    cam.position.set(P.x - Math.sin(camYaw) * D, P.y + 5.6 - Math.sin(camP) * D * .75, -P.s + Math.cos(camYaw) * D); const g = floorY(cam.position.x, -cam.position.z, cam.position.y) + 2.5; if (cam.position.y < g) cam.position.y = g;
     cam.position.x += R(sh, -sh) * 1.3; cam.position.y += R(sh, -sh) * 1.3; const r = P.roll * .32; cam.up.set(-Math.sin(r) * Math.cos(camYaw), Math.cos(r), -Math.sin(r) * Math.sin(camYaw));
     cam.lookAt(look.set(P.x + Math.sin(camYaw) * 90, P.y + 3 + Math.sin(camP) * 80, -P.s - Math.cos(camYaw) * 90));
   }
@@ -989,10 +1131,10 @@ function step(dt) {
 function fight(dt, j, real = dt) {
   const df = DIFF[save.diff]; G.t += dt; G.flCd -= dt; G.msCd -= dt; if (G.ms < j.msl) { G.msT += dt; if (G.msT > 5) { G.ms++; G.msT = 0; } } G.shT += dt; if (G.shT > 4 && G.sh < j.shield) G.sh = Math.min(j.shield, G.sh + 14 * dt); G.bub = Math.max(0, G.bub - dt * 1.8); bubble.material.opacity = G.bub * .8; bubble.rotation.y += dt; if (G.fl < j.flares) { G.flT += dt; if (G.flT > 6) { G.fl++; G.flT = 0; } }
   if ((G.chainT -= dt) <= 0) G.chain = 0; if (!G.dead) G.score += P.v * dt * .1;
-  rounds(dt, df); if (G.paused) return; linerStep(dt); const lv = Math.min(9, G.round), cap = Math.max(1, 1 + Math.floor(lv / 2) + df.max), hostile = rockets.filter(r => !r.mine).length, calmNow = G.phase !== 'fight', away = G.phase === 'clear' || G.phase === 'failed'; allyStep(dt);
+  rounds(dt, df); if (G.paused) return; linerStep(dt); const lv = Math.min(9, G.round), cap = Math.max(1, 1 + Math.floor(lv / 2) + df.max), hostile = rockets.filter(r => !r.mine).length, calmNow = G.phase !== 'fight', away = G.phase === 'clear' || G.phase === 'failed' || G.phase === 'home'; allyStep(dt);
   const high = !world && P.y > 330; G.radar = high && !G.dead ? G.radar + dt : Math.max(0, G.radar - dt * 2);
   if (G.radar > 2.2 && hostile < cap + 1 && !calmNow) { G.radar = .2; launch(v1.set(P.x + R(120, -120), P.y - 20, -P.s + 560), true); }
-  if (!G.dead && P.y - Math.max(0, H(P.x, P.s)) < 15 && (world || Math.abs(P.x - C(P.s)) < W(P.s))) { G.low += dt; if (G.low > .8) { G.low = 0; points(40, 'Low pass'); } } else G.low = 0;
+  if (!G.dead && !P.gnd && !P.gt && P.up <= 0 && P.y - Math.max(0, H(P.x, P.s)) < 15 && (world || Math.abs(P.x - C(P.s)) < W(P.s))) { G.low += dt; if (G.low > .8) { G.low = 0; points(40, 'Low pass'); } } else G.low = 0;
   /* enemies */
   G.tail = 0;
   for (const f of foes) {
@@ -1097,7 +1239,7 @@ function plasma(f, a) { // a: the transport, when that is the target
 const ff = V(), to = V(), want = V();
 function airFoe(f, dt, lv, df, cap) {
   to.copy(pos).sub(f.p); const d = to.length() || 1, live = !G.dead && G.phase === 'fight'; f.fire -= dt; const old = f.p.clone();
-  const away = G.phase === 'clear' || G.phase === 'failed';
+  const away = G.phase === 'clear' || G.phase === 'failed' || G.phase === 'home';
   if (f.k === 'dep') { f.m.position.copy(f.p).setY(f.p.y - 6.5); f.v.set(0, 0, 0); f.s = -f.p.z; return; }
   if (f.k === 'bmb') { // heads for the city, then circles over it dropping bombs
     const l = Math.hypot(f.p.x, f.p.z), aimY = Math.atan2(-f.p.x, f.p.z) + (G.phase === 'intro' || G.rt < f.wait ? 1.55 : l < 600 ? 1.45 : 0); f.yaw += clamp(wrap(aimY - f.yaw), -.5 * dt, .5 * dt); const sp = away ? 200 : l < 900 ? 90 : 118; f.p.x += Math.sin(f.yaw) * sp * dt; f.p.z -= Math.cos(f.yaw) * sp * dt; f.p.y = lerp(f.p.y, away ? 760 : 470, ease(.4, dt)); f.m.position.copy(f.p); f.m.rotation.set(0, -f.yaw, l < 600 ? -.2 : 0);
@@ -1105,14 +1247,14 @@ function airFoe(f, dt, lv, df, cap) {
     if (live && l < 780 && (f.drop -= dt) <= 0) { f.drop = .95; G.city = Math.max(0, G.city - 2.4 * df.dmg / 30); const t = towers.filter(t => Math.hypot(t.x - f.p.x, t.z - f.p.z) < 150)[Math.floor(R(4))]; v2.set(t ? t.x : f.p.x, t ? t.top : 14, t ? t.z : f.p.z); boom(v2.clone(), .9, 0); hiss(.6, 700, .25, 60); }
     if (f.age > dt * 1.5) f.v.copy(f.p).sub(old).multiplyScalar(1 / dt); f.s = -f.p.z; return;
   }
-  if (f.k === 'sam') { f.m.position.copy(f.p).setY(f.p.y - 6); f.m.rotation.y = Math.atan2(-to.x, -to.z); if (live && d < 850 && d > 260 && f.fire <= 0 && enemyRockets() < cap) { f.fire = R(9, 6) * df.gap; airShot(v1.copy(f.p).setY(f.p.y + 9)); } f.s = -f.p.z; return; }
+  if (f.k === 'sam') { f.m.position.copy(f.p).setY(f.p.y - 6); f.m.rotation.y = Math.atan2(-to.x, -to.z); if (live && !P.gnd && d < 850 && d > 260 && f.fire <= 0 && enemyRockets() < cap) { f.fire = R(9, 6) * df.gap; airShot(v1.copy(f.p).setY(f.p.y + 9)); } f.s = -f.p.z; return; }
   if (f.k === 'boss') { // circles the city; you hunt it
     f.a += dt * 95 / 1350; f.p.set(Math.cos(f.a) * 1350, 380 + 60 * Math.sin(f.t * .3), Math.sin(f.a) * 1350); f.yaw = f.a + Math.PI; f.m.position.copy(f.p); f.m.rotation.set(0, -f.yaw, -.22);
-    if (live && f.fire <= 0 && d < 900 && enemyRockets() < cap) { f.fire = 4.2 * df.gap; airShot(v1.copy(f.p).setY(f.p.y - 6)); } airLaser(f, dt, df, d);
+    if (live && !P.gnd && f.fire <= 0 && d < 900 && enemyRockets() < cap) { f.fire = 4.2 * df.gap; airShot(v1.copy(f.p).setY(f.p.y - 6)); } airLaser(f, dt, df, d);
   } else {
     const A = f.hunt && G.ally && G.ally.hp > 0 ? G.ally : null, Tf = A ? A.f : fwd, Tv = A ? A.sp : Math.min(P.v, G.cr * 1.08), seen = Math.acos(clamp(-to.dot(fwd) / d, -1, 1)) < .4 && d < 700; let dd = d; if (A) { to.copy(A.p).sub(f.p); dd = to.length() || 1; }
     ff.set(Math.sin(f.yaw) * Math.cos(f.pit), Math.sin(f.pit), -Math.cos(f.yaw) * Math.cos(f.pit)); const nose = ff.angleTo(to), hunted = seen, pv = Math.min(P.v, G.cr * 1.08), behind = to.dot(Tf) > 0;
-    if (f.st === 'patrol') { if (A || (d < 1250 || f.hp < f.max) && engaged() < 5 && live) { f.on = 1; f.st = 'chase'; f.stT = R(3, 1); f.fire = Math.max(f.fire, 1.5); } } else if (!A && d > 2600) { f.on = 0; f.st = 'patrol'; f.psp = R(135, 105); f.wp = spot(f.wp || V(), 0, 600, EDGE - 600, 380, 900); }
+    if (f.st === 'patrol') { if (A || (d < 1250 && !P.gnd || f.hp < f.max) && engaged() < 5 && live) { f.on = 1; f.st = 'chase'; f.stT = R(3, 1); f.fire = Math.max(f.fire, 1.5); } } else if (!A && (d > 2600 || P.gnd && f.st !== 'evade')) { f.on = 0; f.st = 'patrol'; f.psp = R(135, 105); f.wp = spot(f.wp || V(), 0, 600, EDGE - 600, 380, 900); }
     f.stT -= dt; f.ev = hunted ? f.ev + dt : Math.max(0, f.ev - dt); let sp = Math.min(Tv, G.cr * 1.08);
     const busy = foes.filter(o => o !== f && !o.dead && o.k === 'jet' && !o.hunt && (o.st === 'chase' || o.st === 'pass')).length;
     if (f.st !== 'evade' && f.st !== 'patrol' && f.ev > .9 && !(f.st === 'lead' && f.stT > 4)) { f.st = 'evade'; f.stT = R(4.5, 3); f.dir = Math.random() < .5 ? -1 : 1; }
@@ -1132,7 +1274,7 @@ function airFoe(f, dt, lv, df, cap) {
     f.m.position.copy(f.p); f.m.rotation.set(f.pit, -f.yaw, -f.yr * 1.35); v2.set(0, 0, f.tz + 1).applyEuler(f.m.rotation).add(f.p); glow.add(v2, v3.copy(f.v).multiplyScalar(.92), .1, 8, 2, FIRE);
     if (Math.abs(f.yr) > .4 || f.st === 'evade') { v2.set(R(1) < .5 ? -11 : 11, 0, 8).applyEuler(f.m.rotation).add(f.p); smoke.add(v2, v3.set(0, 0, 0), 1.1, 1.2, 3, WHITE, .3); }
     if (!A && behind && d < 560 && nose < .3) G.tail = 1;
-    if (live && f.st !== 'patrol') {
+    if (live && f.st !== 'patrol' && (A || !P.gnd)) {
       if (f.bst) { if ((f.bt -= dt) <= 0) { f.bst--; f.bt = .16; plasma(f, A); } } else if ((f.pl -= dt) <= 0 && nose < .32 && dd < 580 && dd > 60) { f.pl = R(2.2, 1.2) * df.gap; f.bst = 5; f.bt = 0; }
       if (!A && f.fire <= 0 && nose < .45 && d < 820 && d > 230 && enemyRockets() < cap) { f.fire = R(8, 5) * df.gap; airShot(v1.copy(f.p).setY(f.p.y - 4)); }
     }
@@ -1141,7 +1283,7 @@ function airFoe(f, dt, lv, df, cap) {
 }
 const enemyRockets = () => rockets.filter(r => !r.mine && !r.lure).length;
 function airShot(p) { launch(p, true); const r = rockets[rockets.length - 1]; r.turn = 1.5; r.life = 7; }
-function airLaser(f, dt, df, d) { // locks on to where you are heading, so turning gets you clear
+function airLaser(f, dt, df, d) { if (P.gnd) d = 1e4; // locks on to where you are heading, so turning gets you clear
   if (G.dead || G.phase !== 'fight' || d > 760) { bossBeam.off(); f.lz = 'wait'; f.lt = Math.max(f.lt, 1); return; } f.lt -= dt;
   if (f.lz === 'wait') { bossBeam.off(); if (f.lt <= 0) { f.lz = 'aim'; f.lt = 1.7; f.aim = pos.clone(); tone(300, 1.6, .16, 1400, 'sawtooth'); } return; }
   if (f.lz === 'aim') { if (f.lt > .5) { f.aim.copy(pos); f.av = new T.Vector3(P.vx, P.vy, -P.vs); } else f.aim.addScaledVector(f.av, dt); if (f.lt <= 0) { f.lz = 'burn'; f.lt = 1; hiss(1, 5000, .5, 400); tone(110, 1, .3, 80, 'sawtooth'); } }
@@ -1167,8 +1309,15 @@ function map() { // heading-up radar
   hc.save(); hc.beginPath(); hc.arc(x0, y0, R0, 0, 7); hc.fillStyle = '#2a1630b0'; hc.fill(); hc.lineWidth = 2; hc.strokeStyle = '#7ff5e8'; hc.stroke(); hc.clip();
   const at = (x, z) => { const dx = x - P.x, dz = z + P.s; return [x0 + (dx * c + dz * s) * k, y0 + (-dx * s + dz * c) * k]; }, dot = (x, z, r, f) => { const q = at(x, z), l = Math.hypot(q[0] - x0, q[1] - y0), m = l > R0 - 4 ? (R0 - 4) / l : 1; hc.fillStyle = f; hc.beginPath(); hc.arc(x0 + (q[0] - x0) * m, y0 + (q[1] - y0) * m, r, 0, 7); hc.fill(); };
   const o = at(0, 0); hc.fillStyle = '#8d7bb0'; hc.beginPath(); hc.arc(o[0], o[1], CITY * k, 0, 7); hc.fill(); hc.strokeStyle = '#ffb060'; hc.lineWidth = 1.5; hc.beginPath(); hc.arc(o[0], o[1], EDGE * k, 0, 7); hc.stroke();
+  { const a = HOME.ship ? [at(HX - 34, HZ - 215), at(HX + 34, HZ + 215)] : [at(HX, RUN.n), at(HX, RUN.s)], l = Math.hypot(a[0][0] - x0, a[0][1] - y0); if (l > R0) dot(HX, HZ, 3.2, '#fff3e4'); else { hc.strokeStyle = '#fff3e4'; hc.lineWidth = 2.6; hc.beginPath(); hc.moveTo(...a[0]); hc.lineTo(...a[1]); hc.stroke(); } }
   for (const g of arings) if (g.cd <= 0) dot(g.m.position.x, g.m.position.z, 2.5, '#7ff5e8'); for (const f of foes) dot(f.p.x, f.p.z, f.k === 'boss' || f.k === 'bmb' ? 5 : f.k === 'sam' ? 2.5 : 3.6, f.k === 'sam' || f.k === 'dep' ? '#ffb060' : '#ff4fa3'); for (const a of G.ln) dot(a.p.x, a.p.z, 3.4, CIV); if (G.ally) dot(G.ally.p.x, G.ally.p.z, 4, '#fff3e4'); if (G.gates && G.gates[G.gi]) dot(G.gates[G.gi].x, -G.gates[G.gi].s, 4, '#ffd36b'); for (const r of rockets) if (!r.mine && !r.lure) dot(r.p.x, r.p.z, 2.2, '#ff5a36');
   hc.fillStyle = '#fff3e4'; hc.beginPath(); hc.moveTo(x0, y0 - 6); hc.lineTo(x0 + 4, y0 + 5); hc.lineTo(x0 - 4, y0 + 5); hc.fill(); hc.restore();
+}
+function baseHud(m) { // the way in: boxes down the glide path, a marker, and one line of advice
+  const t = msgT > 0 ? '' : cue(), need = G.phase === 'home' || P.gt || G.phase === 'drill' && !P.gnd || G.hull < G.jet.hull * .4; if (t) { hc.save(); hc.translate(vw / 2, vh * (vw < vh ? .3 : .3)); hc.scale(1.35, 1.35); word(t, 0, 0, t === 'On course' ? '#7ff5e8' : '#fff3e4'); hc.restore(); } if (!need || P.gnd || G.phase === 'clear' || G.phase === 'failed') return;
+  const a = approach(), sn = Math.sin(a.h), cs = Math.cos(a.h), at = (d, x, y, o) => o.set(a.x - sn * d + cs * x, HOME.y + GHT + Math.max(0, d) * GLIDE + y, a.z + cs * d + sn * x), lined = a.ok && a.d > 0;
+  if (lined || a.d > 0 && Math.abs(a.l) < 1200) for (const d of [120, 330, 600, 920, 1290, 1710, 2180]) { if (d > a.d - 20 && lined) continue; const k = 15 + d * .012, q = [[-1, -.62], [1, -.62], [1, .62], [-1, .62]].map(c => proj(at(d, c[0] * k, c[1] * k + (d < 200 ? 4 : 0), v1))); if (q.some(c => c.back)) continue; hc.globalAlpha = clamp(1.15 - d / 3000, .35, 1); ink(P.gt ? '#7ff5e8' : '#fff3e4', 2, () => { q.forEach((c, i) => i ? hc.lineTo(c.x, c.y) : hc.moveTo(c.x, c.y)); hc.closePath(); }); hc.globalAlpha = 1; }
+  at(lined ? 0 : 1710, 0, 0, v1); const d = v1.distanceTo(pos), p = proj(v1), s = `Base ${d > 1000 ? (d / 1000).toFixed(1) + ' km' : Math.round(d) + ' m'}`; if (p.off) { const q = p.back ? Math.PI / 2 - clamp(p.cx / 200, -1.2, 1.2) : p.a, x = vw / 2 + Math.cos(q) * m * .3, y = vh / 2 + Math.sin(q) * m * .28; arrow(x, y, q, '#7ff5e8', 1); word(s, x, y - 20, '#fff3e4'); } else if (d > 260) word(s, p.x, p.y - 20, '#fff3e4');
 }
 let shown = {};
 const put = (id, v) => { if (shown[id] !== v) { shown[id] = v; $(id).textContent = v; } };
@@ -1191,7 +1340,7 @@ function drawHud() {
     else { const a = p.back ? Math.PI / 2 - clamp(p.cx / 120, -1, 1) : p.a, x = vw / 2 + Math.cos(a) * m * .34, y = vh / 2 + Math.sin(a) * m * .34; arrow(x, y, a, bl, 1); word(Math.round(d) + ' m', x, y - 20, '#ffd9c8'); }
   }
   for (const r of rockets) if (r.mine && r.mine.p) { const p = proj(r.mine.p); if (!p.off) ink(tl, 1.6, () => { const k = 7 + 4 * Math.sin(U.t.value * 14); hc.moveTo(p.x, p.y - k); hc.lineTo(p.x + k, p.y); hc.lineTo(p.x, p.y + k); hc.lineTo(p.x - k, p.y); hc.closePath(); }); }
-  if (world) map();
+  if (world) { map(); baseHud(m); }
   for (const a of G.ln) { const p = proj(a.p), d = a.p.distanceTo(pos); if (p.off || !world && a.s < P.s) continue; const k = clamp(27 * vh / d / (2 * Math.tan(cam.fov * D2R / 2)), 15, m * .3); ink(CIV, 2, () => { for (let i = 0; i < 8; i++) { hc.moveTo(p.x + Math.cos(i * .785) * k, p.y + Math.sin(i * .785) * k); hc.arc(p.x, p.y, k, i * .785, i * .785 + .45); } }); if (d < 900) word(`Airliner ${Math.round(d)} m`, p.x, p.y + k + 18, CIV); }
   const gt = G.gates && G.gates[G.gi]; if (gt && G.phase !== 'clear' && G.phase !== 'failed') { const p = proj(gt.m.position), d = Math.round(gt.m.position.distanceTo(pos)); if (p.off) { const a = p.back ? Math.PI / 2 - clamp(p.cx / 200, -1.2, 1.2) : p.a, x = vw / 2 + Math.cos(a) * m * .3, y = vh / 2 + Math.sin(a) * m * .28; arrow(x, y, a, '#ffd36b', 1); word('Gate', x, y - 20, '#ffe9b0'); } else word(d + ' m', p.x, p.y, '#ffe9b0'); }
   const al = G.ally; if (al && al.hp > 0) { const p = proj(al.p); if (p.off) { if (world) { const a = p.back ? Math.PI / 2 - clamp(p.cx / 200, -1.2, 1.2) : p.a, x = vw / 2 + Math.cos(a) * m * .3, y = vh / 2 + Math.sin(a) * m * .28; arrow(x, y, a, tl, .9); word('C-17', x, y - 18, tl); } } else word('C-17', p.x, p.y - 22, tl); }
@@ -1200,35 +1349,39 @@ function drawHud() {
   if (inp.drag && !useTilt()) { const o = inp.drag; ink('#fff3e4a0', 2, () => { hc.moveTo(o.x + 46, o.y); hc.arc(o.x, o.y, 46, 0, 7); }); hc.fillStyle = '#fff3e4c0'; hc.beginPath(); const l = Math.hypot(o.dx, o.dy), k = l > 46 ? 46 / l : 1; hc.arc(o.x + o.dx * k, o.y + o.dy * k, 18, 0, 7); hc.fill(); }
 }
 function panel(dt) {
-  put('score', Math.floor(G.score).toLocaleString()); put('chain', G.chain > 0 ? `Chain ×${1 + Math.min(G.chain, 6) * .5}` : ''); put('tele', `${Math.round(P.v * 3.2)} kt   ${Math.round(P.y - Math.max(0, H(P.x, P.s)))} m`);
+  put('score', Math.floor(G.score).toLocaleString()); put('chain', G.chain > 0 ? `Chain ×${1 + Math.min(G.chain, 6) * .5}` : ''); put('tele', `${Math.round(P.v * 3.2)} kt   ${Math.max(0, Math.round(P.y - floorY(P.x, P.s, P.y) - (P.gt || P.gnd ? GHT : 0)))} m`);
   const h = Math.round(G.hull / G.jet.hull * 100); if (shown.h !== h) { shown.h = h; $('hull').style.width = h + '%'; $('hull').classList.toggle('low', h < 35); }
   const k = G.fl + '/' + G.jet.flares; if (shown.f !== k) { shown.f = k; $('pips').innerHTML = Array.from({ length: G.jet.flares }, (_, i) => `<i class="${i < G.fl ? 'f' : ''}"></i>`).join(''); $('flare').classList.toggle('out', !G.fl); $('flare').setAttribute('aria-label', `Flares, ${G.fl} left`); }
   const inf = G.slow > 0, m = (inf ? 'all' : G.ms) + '/' + G.jet.msl; if (shown.m !== m) { shown.m = m; $('mpips').innerHTML = Array.from({ length: G.jet.msl }, (_, i) => `<i class="${inf || i < G.ms ? 'f' : ''}"></i>`).join(''); $('missile').classList.toggle('out', !G.ms && !inf); $('missile').setAttribute('aria-label', inf ? 'Homing missiles, unlimited' : `Homing missiles, ${G.ms} left`); }
   const lon = G.lz > 0, ln = lon ? 'Firing' : G.lc > 0 ? Math.ceil(G.lc) + ' s' : 'Laser', lp = lon ? G.lz / LASER.burst[G.jet.gun] : 1 - G.lc / LASER.wait; put('ltxt', ln); const lq = Math.round(lp * 50) * 2 + '%'; if (shown.lq !== lq) { shown.lq = lq; $('laser').style.setProperty('--p', lq); } if (shown.l !== ln) { shown.l = ln; $('laser').classList.toggle('out', !lon && G.lc > 0); $('laser').classList.toggle('hot', lon); $('laser').setAttribute('aria-label', lon ? 'Laser firing' : G.lc > 0 ? 'Laser recharging' : 'Laser ready'); }
   const sh = G.jet.shield ? Math.round(G.sh / G.jet.shield * 100) : -1; if (shown.s !== sh) { shown.s = sh; $('shbox').hidden = sh < 0; $('sh').style.width = Math.max(0, sh) + '%'; }
   const bq = Math.round(G.bf * 100), bc = G.ab ? 2 : G.bl ? 1 : 0; if (shown.bq !== bq) { shown.bq = bq; $('bst').style.width = bq + '%'; } if (shown.bc !== bc) { shown.bc = bc; $('bst').className = ['', 'out', 'hot'][bc]; }
-  put('rnd', `Round ${G.round}`); put('lft', goal());
+  put('rnd', G.drill ? 'Practice' : `Round ${G.round}`); put('lft', goal());
+  const ld = canLand() ? P.gt ? 2 : 1 : 0, sk = G.phase === 'home' && !P.gnd; if (shown.ld !== ld) { shown.ld = ld; $('land').hidden = !ld; $('land').textContent = ld > 1 ? 'Go around' : 'Land'; $('land').classList.toggle('dn', ld > 1); } if (shown.sk !== sk) { shown.sk = sk; $('skip').hidden = !sk; }
   const so = G.slow > 0, sr = !so && G.sm >= 1; put('stxt', so ? Math.ceil(G.slow) + ' s' : 'Slow-mo'); const sq = Math.round((so ? G.slow / 5 : G.sm) * 50) * 2 + '%'; if (shown.sq !== sq) { shown.sq = sq; $('slow').style.setProperty('--p', sq); } if (shown.so !== so + '' + sr) { shown.so = so + '' + sr; $('slow').classList.toggle('out', !so && !sr); $('slow').classList.toggle('hot', so); $('slow').classList.toggle('rdy', sr); $('slowv').classList.toggle('on', so); $('slow').setAttribute('aria-label', so ? 'Slow motion on' : sr ? 'Slow motion ready' : 'Slow motion charging'); }
   G.flash = Math.max(0, G.flash - dt * 2.4); const fo = (G.flash * .75).toFixed(2); if (shown.fo !== fo) { shown.fo = fo; $('hit').style.opacity = fo; } if (msgT > 0 && (msgT -= dt) <= 0) $('msg').textContent = '';
 }
 
 /* ---------- screens ---------- */
-function show(n) { for (const i of ['play', 'menu', 'sheet', 'over', 'shop']) $(i).hidden = i !== n; document.body.classList.toggle('drag', touch && !useTilt()); }
+function show(n) { $('play').classList.toggle('school', !!G.drill); for (const i of ['play', 'menu', 'sheet', 'over', 'shop', 'school']) $(i).hidden = i !== n; document.body.classList.toggle('drag', touch && !useTilt()); }
 function note(t) { $('note').textContent = t; $('note').hidden = !t; }
 function menu() {
-  G.on = false; G.dead = 0; G.attract = true; clear(); setWeather(); G.slow = G.roll = 0; setWorld(0); dress(); time = 0; light(1); bakeSky(); body.visible = true; tracer.count = 0; const j = JETS[save.jet], ok = save.best >= j.need;
+  G.on = false; G.dead = 0; G.attract = true; G.drill = 0; clear(); setWeather(); G.slow = G.roll = 0; setWorld(0); dress(); time = 0; light(1); bakeSky(); body.visible = true; tracer.count = 0; const j = JETS[save.jet], ok = save.best >= j.need;
   $('jn').textContent = j.name; $('jd').textContent = ok ? j.text : `Score ${j.need.toLocaleString()} to unlock`; $('fly').disabled = !ok; $('fly').textContent = ok ? (skipTilt ? 'Fly with drag' : 'Fly') : 'Locked'; $('best').textContent = [save.best ? `Best ${save.best.toLocaleString()}` : '', medalCount() ? `${medalCount()} medals` : ''].filter(Boolean).join(', ');
-  if (!touch) $('how').textContent = 'Steer with the mouse or arrow keys. Space fires, L is the laser, M launches missiles, F drops flares, B boosts, R rolls, C is slow-mo, P pauses.'; else if (save.mode === 'drag') $('how').textContent = 'Drag on the left of the screen to steer. Hold a second finger down to boost.'; else if (save.mode === 'turn') $('how').textContent = 'Hold the phone up, then tap Fly. Turn left or right to steer, tip its top edge toward you to climb. Hold the screen to boost.'; show('menu');
+  if (!touch) $('how').textContent = 'Steer with the mouse or arrow keys. Space fires, L is the laser, M launches missiles, F drops flares, B boosts, R rolls, C is slow-mo, G lowers the wheels near base, P pauses.'; else if (save.mode === 'drag') $('how').textContent = 'Drag on the left of the screen to steer. Hold a second finger down to boost.'; else if (save.mode === 'turn') $('how').textContent = 'Hold the phone up, then tap Fly. Turn left or right to steer, tip its top edge toward you to climb. Hold the screen to boost.'; show('menu');
 }
 $('ver').textContent = `Version ${VERSION}`;
-let skipTilt = false, busy = false;
-$('fly').onclick = async () => {
+let skipTilt = false, busy = false; const begin0 = () => begin();
+const fly = async go => {
   if (busy) return; busy = true; audio();
   if (touch && save.mode !== 'drag' && !gy.live && !skipTilt) {
     const ok = await askTilt(); if (ok === 'again') { busy = false; note('Motion is allowed. Tap Fly once more.'); return; } if (!ok) { busy = false; skipTilt = true; $('fly').textContent = 'Fly with drag'; note('No tilt signal here. The Claude app blocks it, so open this page in Safari and allow motion when asked. Or fly by dragging.'); return; }
   }
-  note(''); busy = false; begin();
+  note(''); busy = false; go();
 };
+$('fly').onclick = () => fly(begin0); $('sch').onclick = () => { audio(); $('schn').hidden = true; show('school'); }; $('schx').onclick = () => menu();
+for (const [id, sh] of [['d1', 0], ['d2', 1]]) $(id).onclick = () => { const was = $('note').textContent; note(''); fly(() => drill(sh)).then(() => { const t = $('note').textContent; $('schn').hidden = !t; $('schn').textContent = t.replace('Tap Fly once more', 'Tap it once more'); if (!t) note(was && ''); }); };
+hold($('land'), () => { if (canLand()) gear(P.gt ? 0 : 1); }); $('skip').onclick = () => { if (G.phase === 'home') { G.skip = true; G.phase = 'clear'; G.pt = 9; } };
 const cyc = d => { save.jet = (save.jet + d + JETS.length) % JETS.length; store(); menu(); }; $('jp').onclick = () => cyc(-1); $('jx').onclick = () => cyc(1);
 let shopFrom = 'menu';
 function shop() {
@@ -1242,19 +1395,19 @@ $('cards').onclick = e => { const c = e.target.closest('.card'); if (c) { audio(
 $('next').onclick = () => { audio(); if (shopFrom !== 'menu') nextRound(); else menu(); };
 $('shopquit').onclick = () => { G.paused = false; G.why = ''; finish(); }; $('ups').onclick = $('ups2').onclick = () => { audio(); openShop(); };
 let fromMenu = false;
-function sheet(m) { fromMenu = m; $('gfxn').textContent = status(); for (const k in FXN) $('fx-' + k).checked = !!save.fx[k]; idle = []; $('fpsn').textContent = 'Checking what your phone allows'; $('sheett').textContent = m ? 'Settings' : 'Paused'; $('resume').textContent = m ? 'Done' : 'Resume'; $('quit').hidden = m; $('level').hidden = !gy.live; const st = $('start'); st.innerHTML = Array.from({ length: Math.ceil(save.reach / 5) }, (_, i) => `<option value="${i * 5 + 1}">Round ${i * 5 + 1}</option>`).join(''); $('startl').hidden = !m || save.reach < 6; st.value = save.start; for (const k of ['mode', 'diff', 'sens', 'inv', 'snd']) $(k).value = save[k]; if (eng) eng.gain.value = 0; show('sheet'); }
+function sheet(m) { fromMenu = m; $('gfxn').textContent = status(); for (const k in FXN) $('fx-' + k).checked = !!save.fx[k]; idle = []; $('fpsn').textContent = 'Checking what your phone allows'; $('sheett').textContent = m ? 'Settings' : 'Paused'; $('resume').textContent = m ? 'Done' : 'Resume'; $('quit').hidden = m; $('level').hidden = !gy.live; const st = $('start'); st.innerHTML = Array.from({ length: Math.ceil(save.reach / 5) }, (_, i) => `<option value="${i * 5 + 1}">Round ${i * 5 + 1}</option>`).join(''); $('startl').hidden = !m || save.reach < 6; st.value = save.start; for (const k of ['mode', 'diff', 'sens', 'inv', 'snd', 'tk']) $(k).value = save[k]; if (eng) eng.gain.value = 0; show('sheet'); }
 const pauseIt = () => { if (G.on && !G.paused && !G.dead) { G.paused = true; inp.fire = false; inp.drag = null; inp.held.clear(); sheet(false); } };
 $('opts').onclick = () => sheet(true); $('pause').onclick = pauseIt; $('level').onclick = () => { pickAngle(); level(); $('level').textContent = 'Level set'; setTimeout(() => $('level').textContent = 'Set current tilt as level', 1200); };
 $('resume').onclick = async () => { audio(); if (fromMenu) return menu(); if (touch && save.mode !== 'drag' && !gy.live) await askTilt(); if (gy.live) { pickAngle(); level(); } G.paused = false; inp.mouse = null; P.safe = 1.5; show('play'); };
-$('quit').onclick = () => { G.paused = false; G.why = ''; finish(); }; $('again').onclick = () => { audio(); begin(); }; $('home').onclick = menu;
+$('quit').onclick = () => { G.paused = false; G.why = ''; if (G.drill) menu(); else finish(); }; $('again').onclick = () => { audio(); begin(); }; $('home').onclick = menu;
 $('fps').value = save.fps; $('gfx').value = save.gfx; $('gfx').oninput = e => { save.gfx = e.target.value; save.lv = 4; store(); pickLevel(); setLevel(lv); bakeSky(); $('gfxn').textContent = status(); };
 $('fxs').innerHTML = Object.entries(FXN).map(([k, n]) => `<label><input type="checkbox" id="fx-${k}"><span>${n}</span></label>`).join('');
 $('fxs').onchange = e => { save.fx[e.target.id.slice(3)] = e.target.checked ? 1 : 0; store(); applyFx(); bakeSky(); $('gfxn').textContent = status(); }; $('fpsv').hidden = !save.fps; $('fps').oninput = e => { save.fps = +e.target.value; $('fpsv').hidden = !save.fps; store(); };
 $('start').oninput = e => { save.start = +e.target.value; store(); };
-for (const k of ['mode', 'diff', 'sens', 'inv', 'snd']) $(k).oninput = e => { save[k] = k === 'mode' ? e.target.value : +e.target.value; store(); if (k === 'mode') { skipTilt = false; note(''); } if (k === 'snd' && master) master.gain.value = save.snd ? .5 : 0; };
+for (const k of ['mode', 'diff', 'sens', 'inv', 'snd', 'tk']) $(k).oninput = e => { save[k] = k === 'mode' ? e.target.value : +e.target.value; store(); if (k === 'mode') { skipTilt = false; note(''); } if (k === 'snd' && master) master.gain.value = save.snd ? .5 : 0; };
 
 /* ---------- touches, mouse, keys ---------- */
-const hold = (el, dn, up) => { el.addEventListener('pointerdown', e => { e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch (x) {} el.classList.add('on'); dn(); }); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(n, () => { el.classList.remove('on'); up && up(); }); };
+function hold(el, dn, up) { el.addEventListener('pointerdown', e => { e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch (x) {} el.classList.add('on'); dn(); }); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(n, () => { el.classList.remove('on'); up && up(); }); };
 hold($('fire'), () => inp.fire = true, () => inp.fire = false); hold($('flare'), dropFlares); hold($('missile'), salvo); hold($('laser'), laser); hold($('slow'), slowmo);
 let sw = null, tapT = 0, tapX = 0;
 const flick = (e, t) => { if (e.pointerType === 'mouse') return; if (!useTilt() && t - tapT < 300 && Math.abs(e.clientX - tapX) < 70) roll(Math.abs(inp.x) > .12 ? inp.x : e.clientX - vw / 2); tapT = 0; sw = { id: e.pointerId, x: e.clientX, y: e.clientY, t }; };
@@ -1264,7 +1417,7 @@ addEventListener('pointermove', e => { swipe(e, performance.now()); if (e.pointe
 cv.addEventListener('touchstart', e => e.preventDefault(), { passive: false }); // keeps a long press from opening the magnifier
 for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { inp.held.delete(e.pointerId); if (sw && sw.id === e.pointerId) { const t = performance.now(); if (t - sw.t < 220 && Math.hypot(e.clientX - sw.x, e.clientY - sw.y) < 14) { tapT = t; tapX = e.clientX; } sw = null; } if (e.pointerType === 'mouse') inp.fire = false; else if (inp.drag && inp.drag.id === e.pointerId) inp.drag = null; });
 addEventListener('contextmenu', e => e.preventDefault()); document.addEventListener('touchmove', e => { if (!e.target.closest?.('.sheet')) e.preventDefault(); }, { passive: false }); document.addEventListener('gesturestart', e => e.preventDefault());
-addEventListener('keydown', e => { if (!G.on || G.paused) return; if (/^(Arrow|Space)/.test(e.code)) e.preventDefault(); if (!e.repeat) { if (e.code === 'KeyF' || e.code === 'ShiftLeft') dropFlares(); if (e.code === 'KeyM' || e.code === 'KeyE') salvo(); if (e.code === 'KeyL' || e.code === 'KeyQ') laser(); if (e.code === 'KeyR') roll(inp.x || 1); if (e.code === 'KeyC' || e.code === 'KeyT') slowmo(); if (e.code === 'KeyP' || e.code === 'Escape') pauseIt(); } inp.keys[e.code] = true; }); addEventListener('keyup', e => inp.keys[e.code] = false); addEventListener('blur', () => { inp.keys = {}; inp.held.clear(); });
+addEventListener('keydown', e => { if (!G.on || G.paused) return; if (/^(Arrow|Space)/.test(e.code)) e.preventDefault(); if (!e.repeat) { if (e.code === 'KeyF' || e.code === 'ShiftLeft') dropFlares(); if (e.code === 'KeyM' || e.code === 'KeyE') salvo(); if (e.code === 'KeyL' || e.code === 'KeyQ') laser(); if (e.code === 'KeyR') roll(inp.x || 1); if (e.code === 'KeyG' && canLand()) gear(P.gt ? 0 : 1); if (e.code === 'KeyC' || e.code === 'KeyT') slowmo(); if (e.code === 'KeyP' || e.code === 'Escape') pauseIt(); } inp.keys[e.code] = true; }); addEventListener('keyup', e => inp.keys[e.code] = false); addEventListener('blur', () => { inp.keys = {}; inp.held.clear(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { pauseIt(); if (AC) AC.suspend(); } else if (AC) AC.resume(); });
 
 /* ---------- loop ---------- */
@@ -1367,7 +1520,7 @@ function loop(t) {
   if (frames >= 60) { const ms = slow / frames; if (save.fps) $('fpsv').textContent = Math.round(1000 / ms) + ' fps' + (capped() && ms > 27 ? ', phone limit' : ''); if (G.on) tune(ms); frames = slow = 0; }
   step(dt); if (G.on) panel(dt); draw();
 }
-self.jet = { JETS, FOES, addLiner, nearLiner, linerGeos, bearGeo, bossGeo, make, T, G, P, inp, gy, save, step, draw, panel, spawn, begin, setWorld, arenaH, towers, arings, inTower, U, get world() { return world; }, clear, populate, pressing, EDGE, CITY, TOP, get flares() { return flares; }, dropFlares, salvo, laser, LASER, roll, slowmo, charge, par, brief, probe, tune, get cap() { return cap; }, set cap(v) { cap = v; }, get res() { return res; }, info: gl.info, scene, size,  goal, endRound, setRegion, setWeather, REGIONS, get RG() { return RG; }, get wx() { return wx; }, kill, plan, startRound, buy, build, left, hurt, get orbs() { return orbs; }, get shots() { return shots; }, C, H, W, chunks, steer, level, read, get rockets() { return rockets; }, get foes() { return foes; }, time: n => { time = n; light(1); bakeSky(); }, get lv() { return lv; }, cam, gl, setLevel, post, applyFx, status, U2: () => ({ refl: U.fP.value, sh: U.fS.value }), paint };
+self.jet = { approach, ap, HOME, padY, floorY, park, gear, drill, cue, canLand, holding, DECK, RUN, GHT, service, start2, JETS, FOES, addLiner, nearLiner, linerGeos, bearGeo, bossGeo, make, T, G, P, inp, gy, save, step, draw, panel, spawn, begin, setWorld, arenaH, towers, arings, inTower, U, get world() { return world; }, clear, populate, pressing, EDGE, CITY, TOP, get flares() { return flares; }, dropFlares, salvo, laser, LASER, roll, slowmo, charge, par, brief, probe, tune, get cap() { return cap; }, set cap(v) { cap = v; }, get res() { return res; }, info: gl.info, scene, size,  goal, endRound, setRegion, setWeather, REGIONS, get RG() { return RG; }, get wx() { return wx; }, kill, plan, startRound, buy, build, left, hurt, get orbs() { return orbs; }, get shots() { return shots; }, C, H, W, chunks, steer, level, read, get rockets() { return rockets; }, get foes() { return foes; }, time: n => { time = n; light(1); bakeSky(); }, get lv() { return lv; }, cam, gl, setLevel, post, applyFx, status, U2: () => ({ refl: U.fP.value, sh: U.fS.value }), paint };
 
 /* ---------- boot, keeping a flight across a page update ---------- */
 const KEEP = ['hull', 'fl', 'score', 'kills', 'decoy', 'rings', 'cash'];
@@ -1376,6 +1529,6 @@ function start(d) {
   P.s = 700; P.x = C(700); terrain(true); light(1); menu(); requestAnimationFrame(loop);
   if (d && d.run) { save.jet = d.run.jet; begin(); for (const k of KEEP) G[k] = d.run[k]; G.dist = d.run.dist || 0; P.s = d.run.s; P.x = C(P.s); startRound(Math.max(1, d.run.round | 0)); light(1); terrain(true); G.paused = true; step(.001); panel(0); draw(); sheet(false); }
 }
-const hot = window.claude?.hot; hot?.snapshot?.(() => G.on && !G.dead ? { run: { jet: save.jet, s: world ? 0 : P.s, dist: G.dist, round: G.round + (G.phase === 'clear' ? 1 : 0), ...Object.fromEntries(KEEP.map(k => [k, G[k]])) } } : {});
+const hot = window.claude?.hot; hot?.snapshot?.(() => G.on && !G.dead && !G.drill ? { run: { jet: save.jet, s: world ? 0 : P.s, dist: G.dist, round: G.round + (G.phase === 'clear' ? 1 : 0), ...Object.fromEntries(KEEP.map(k => [k, G[k]])) } } : {});
 hot?.ready ? hot.ready(start) : start(hot?.data ?? {});
 }
