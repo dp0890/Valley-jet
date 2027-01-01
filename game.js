@@ -1,6 +1,6 @@
 'use strict';
 {
-const VERSION = 13; // shown on the menu; raise it together with NAME in sw.js
+const VERSION = 14; // shown on the menu; raise it together with NAME in sw.js
 const T = THREE, $ = i => document.getElementById(i);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t;
 const smooth = (x, a, b) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
@@ -8,7 +8,7 @@ const ease = (k, dt) => 1 - Math.exp(-k * dt), R = (a = 1, b = 0) => b + Math.ra
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 
 /* ---------- saved settings ---------- */
-const save = { best: 0, jet: 0, mode: 'tilt', diff: 1, sens: 1, inv: 1, snd: 1, seen: 0, cash: 0, reach: 1, start: 1, fps: 0, gfx: 'auto', lv: 3, tk: 1, fx: { nrm: 1, rgh: 1, ao: 1, hdr: 1, shd: 1, ref: 1, sss: 1, vol: 1, mb: 1, grd: 1, prt: 1 }, tip: 0, med: {}, up: { gun: 0, msl: 0, shd: 0, eng: 0, hul: 0, flr: 0 } };
+const save = { best: 0, jet: 0, mode: 'tilt', diff: 1, sens: 1, inv: 1, snd: 1, seen: 0, cash: 0, reach: 1, start: 1, fps: 0, gfx: 'auto', lv: 3, tk: 1, ld: 1, fx: { nrm: 1, rgh: 1, ao: 1, hdr: 1, shd: 1, ref: 1, sss: 1, vol: 1, mb: 1, grd: 1, prt: 1 }, tip: 0, med: {}, up: { gun: 0, msl: 0, shd: 0, eng: 0, hul: 0, flr: 0 } };
 try { const old = JSON.parse(localStorage.getItem('valley-jet') || '{}'); Object.assign(save, old, { up: { ...save.up, ...old.up }, fx: { ...save.fx, ...old.fx } }); } catch (e) {}
 const store = () => { try { localStorage.setItem('valley-jet', JSON.stringify(save)); } catch (e) {} };
 
@@ -795,7 +795,7 @@ function brief(n) { // one line on where you are and what to do
 const par = n => { const p = plan(n); return p.type === 'race' ? (p.air ? 74 : 40) : p.type === 'strike' ? (p.air ? 115 : 42) : p.type === 'defend' ? 58 + 13 * p.bombers : p.type === 'escort' ? 30 + 13 * p.jets : p.air ? 30 + 16 * p.jets + (p.boss ? 60 : 0) : 16 + 11 * p.jets + (p.boss ? 40 : 0); };
 function startRound(n) {
   const was = world, gnd = P.gnd, based = G.based; clear(); const p = G.plan = plan(n); Object.assign(G, { round: n, phase: 'intro', pt: 0, queue: p.jets, bossDue: p.boss, next: 0, sam: 5, fl: G.jet.flares, ms: G.jet.msl, sh: G.jet.shield, lz: 0, lc: 0, slow: 0, roll: 0, rollCd: 0, boost: 0, rt: 0, bf: 1, bl: 0, shot: 0, hits: 0, hurtR: 0, have: 0, gi: 0, gates: [], ally: null, city: 100, bq: p.bombers, bt: 0, dn: 0, ds: 0, clock: p.type === 'race' && p.air ? 125 : 0, ln: [], lnT: n === 1 ? 1.5 : R(6, 3), lnN: n, lw: '', medals: null, nj: 0 });
-  time = p.sky; setWorld(p.air, p.reg); setWeather(p.wx); light(1); bakeSky(); save.reach = Math.max(save.reach, n); store(); G.based = G.skip = false; if (gnd || P.v < 60) P.v = 150; if (p.air && p.type !== 'race' && (gnd || save.tk && (based || !was))) park();
+  time = p.sky; setWorld(p.air, p.reg); setWeather(p.wx); light(1); bakeSky(); save.reach = Math.max(save.reach, n); store(); G.based = G.skip = false; breeze(); P.set = 0; if (gnd || P.v < 60) P.v = 150; if (p.air && p.type !== 'race' && (gnd || save.tk && (based || !was))) park();
   if (p.type === 'race') {
     if (p.air) { Object.assign(P, { x: 0, y: 300, s: -2900, yaw: 0, pitch: 0, yr: 0 }); camYaw = 0; }
     for (let i = 0; i < 12; i++) {
@@ -892,7 +892,7 @@ function endRound(ok, why) {
 function rounds(dt, df) {
   G.pt += dt; if (G.dead) return; const p = G.plan;
   if (G.phase === 'drill') return; if (G.phase === 'home') { if (G.pt > 7 && G.pt - dt <= 7 && !P.gnd && !P.gt) say('', 'Or tap Skip landing', 2); return; }
-  if (G.phase === 'intro') { if (P.gnd) G.pt = Math.min(G.pt, 2.1); else if (G.pt > 2.2) { G.phase = 'fight'; G.pt = 0; if (!(save.tip & 8)) { save.tip |= 8; store(); say('', touch ? (useTilt() ? 'Press and hold the screen to boost' : 'Hold a second finger down to boost') : 'Hold B to boost', 3.6); } else if (G.round >= 2 && !(save.tip & 1)) { save.tip |= 1; store(); say('', touch ? (useTilt() ? 'Swipe sideways to barrel roll' : 'Double-tap to barrel roll') : 'Press R to barrel roll', 3); } } }
+  if (G.phase === 'intro') { if (P.gnd || P.set > 0) G.pt = Math.min(G.pt, 2.1); else if (G.pt > 2.2) { G.phase = 'fight'; G.pt = 0; if (!(save.tip & 8)) { save.tip |= 8; store(); say('', touch ? (useTilt() ? 'Press and hold the screen to boost' : 'Hold a second finger down to boost') : 'Hold B to boost', 3.6); } else if (G.round >= 2 && !(save.tip & 1)) { save.tip |= 1; store(); say('', touch ? (useTilt() ? 'Swipe sideways to barrel roll' : 'Double-tap to barrel roll') : 'Press R to barrel roll', 3); } } }
   else if (G.phase === 'fight') {
     G.rt += dt; 
     if (p.sam && !world && (G.sam -= dt) <= 0) { G.sam = R(10, 6) * df.gap * (p.type === 'strike' ? 1.5 : 1); spawn('sam'); }
@@ -970,6 +970,7 @@ function hurt(d, why) {
   if (!G.on || G.dead) return; G.shT = 0;
   if (G.sh > 0) { const a = Math.min(G.sh, d); G.sh -= a; d -= a; G.bub = 1; tone(900, .25, .2, 200, 'sawtooth'); if (d < .5) { G.shake = Math.min(1, G.shake + .2); return; } }
   if (G.phase === 'fight' || G.phase === 'intro') G.hurtR = 1; G.hull -= d; G.flash = 1; G.shake = Math.min(1.4, G.shake + d / 28); hiss(.45, 900, .6, 80); if (navigator.vibrate) try { navigator.vibrate(60); } catch (e) {}
+  if (G.hull <= 0 && world && save.tk | G.drill && (G.phase === 'intro' || G.drill && (P.set > 0 || P.gnd && G.svc !== 1)) && (P.gnd || P.set > 0)) { boom(pos, .8, -P.vs * .5); G.hull = G.jet.hull; G.sh = G.jet.shield; G.flash = 0; G.hurtR = 0; breeze(); park(1); say('Crashed on takeoff', 'Try it again', 2.4); return; }
   if (G.hull <= 0 && (G.drill || G.phase === 'home')) { boom(pos, .8, -P.vs * .5); $('msg').textContent = ''; $('fade').classList.add('on'); setTimeout(() => $('fade').classList.remove('on'), 120); if (G.drill) { G.hull = G.jet.hull; G.flash = 0; start2(); say('Crashed', 'Try that approach again', 2.4); } else { G.hull = 1; G.skip = true; G.phase = 'clear'; G.pt = 1; P.safe = 9; say('Crash landing', 'The crew pulled you clear', 2); } return; }
   if (G.hull <= 0) { G.hull = 0; G.dead = .001; G.why = why; boom(pos, 1.7, -P.vs * .7); hiss(1.6, 1400, 1, 50); }
 }
@@ -983,41 +984,54 @@ function say(big, small, t = 2) { if (!big && msgT > 1.3 && $('msg').firstChild?
 
 /* ---------- taking off and landing ---------- */
 const gearM = new T.Mesh(gearGeo, paint), hookM = new T.Mesh(hookGeo, paint); gearM.castShadow = true; gearM.visible = hookM.visible = false; body.add(gearM, hookM);
-const HELP = () => [1, .6, .25][save.diff], holding = () => pressing() || P.gnd && G.svc === 2 && inp.held.size > 0, VA = () => HOME.ship ? 74 : 86, homeD = () => Math.hypot(P.x - HX, P.s + HZ);
+// how much you fly yourself: 0 easy (the jet holds the line and the speed), 1 normal, 2 hard
+const VR = 88, HELP = () => save.ld ? save.ld > 1 ? 0 : .08 : [1, .6, .25][save.diff], HOOK = () => [60, 42, 30][save.ld], power = () => save.ld > 0 && P.gt && !P.gnd && !G.dead,
+  breeze = () => { G.wn = save.ld ? (Math.random() < .5 ? -1 : 1) * (save.ld > 1 ? R(11, 7) : R(6, 3)) : 0; G.bn = 0; }, gust = () => (G.wn || 0) * (1 + (save.ld > 1 ? .4 : .15) * Math.sin(U.t.value * .9) * Math.sin(U.t.value * 2.3 + 1)),
+  lift = (t, k) => { P.gnd = false; P.gt = 0; G.svc = 0; P.set = t; P.sk = k; P.safe = Math.max(P.safe, .6); tone(520, .25, .12, 980, 'triangle'); };
+const holding = () => pressing() || P.gnd && G.svc === 2 && inp.held.size > 0, VA = () => HOME.ship ? 74 : 86, homeD = () => Math.hypot(P.x - HX, P.s + HZ);
 function park(msg) { // lined up and ready to go: end of the runway, or on the catapult
-  Object.assign(P, HOME.ship ? { x: HX + 8, s: -(HZ - 60), yaw: 0 } : { x: HX, s: -(RUN.s - 70), yaw: 0 }, { y: HOME.y + GHT, v: 0, vx: 0, vy: 0, vs: 0, pitch: 0, roll: 0, yr: 0, push: 0, gnd: true, gear: 1, gt: 1, wire: 0, up: 0 }); pos.set(P.x, P.y, -P.s); camYaw = P.yaw; camP = 0; G.svc = 2; G.stop = 0; inp.held.clear(); if (msg) $('fade').classList.add('on'), setTimeout(() => $('fade').classList.remove('on'), 60);
+  Object.assign(P, HOME.ship ? { x: HX + 8, s: -(HZ - 60), yaw: 0 } : { x: HX, s: -(RUN.s - 70), yaw: 0 }, { y: HOME.y + GHT, v: 0, vx: 0, vy: 0, vs: 0, pitch: 0, roll: 0, yr: 0, push: 0, gnd: true, gear: 1, gt: 1, wire: 0, up: 0, set: 0 }); pos.set(P.x, P.y, -P.s); camYaw = P.yaw; camP = 0; G.svc = 2; G.stop = 0; inp.held.clear(); if (msg) $('fade').classList.add('on'), setTimeout(() => $('fade').classList.remove('on'), 60);
 }
 function gear(d) { if (!world || P.gnd || G.dead || d === P.gt) return; P.gt = d; hiss(.5, 500, .25, 260); tone(d ? 300 : 420, .18, .1, d ? 220 : 560, 'triangle'); }
 const canLand = () => world && G.on && !G.dead && !P.gnd && P.up <= 0 && (G.phase === 'fight' || G.phase === 'home' || G.phase === 'drill') && homeD() < 3200;
 function touch1() { // wheels meet the runway or the deck
-  const a = approach(), sink = -P.vy, off = Math.abs(a.l), er = Math.abs(a.e), ship = HOME.ship; P.gnd = true; P.roll = 0; P.yr = 0; P.bolt = 0; G.svc = 0; G.stop = 0; G.shake = Math.min(1, .15 + sink / 18); hiss(.35, 2600, .5, 900); for (const x of [-1.8, 1.8]) for (let i = 0; i < 6; i++) smoke.add(v1.set(P.x + x * Math.cos(P.yaw), P.y - 2, -P.s + x * Math.sin(P.yaw)), rv(6), 1.1, 1.5, 7, [.8, .8, .82], .55, 1);
-  const early = ship && a.d >= 50; P.wire = 0; if (ship) hookWire(a); const hard = sink > (ship ? 11 : 9); if (sink > (ship ? 17 : 15)) hurt(40, 'You hit the ground too hard.'); else if (hard) hurt(12, 'You hit the ground too hard.');
-  G.gr = !ship && off > RUN.hw - 3 ? 0 : hard ? 1 : sink < 5.2 && off < (ship ? 5 : 7) && er < .12 && (ship ? !early : Math.abs(a.d) < 190) ? 3 : 2; P.pitch = .03; }
-function hookWire(a) { if (Math.abs(a.l) < 15 && Math.abs(a.e) < .35 && a.d < 50 && a.d > -60) { P.wire = 1; tone(140, .7, .25, 60, 'sawtooth'); hiss(.8, 700, .5, 120); G.shake = Math.max(G.shake, .6); } else if (a.d <= -60 && !P.bolt) { P.bolt = 1; G.gr = 0; say('Missed the wires', 'Climb away and try again', 2.4); } }
+  const a = approach(), sink = -P.vy, off = Math.abs(a.l), er = Math.abs(a.e), ship = HOME.ship, L = save.ld, tough = L > 1 ? .8 : 1, bank = Math.abs(P.roll), puff = () => { for (const x of [-1.8, 1.8]) for (let i = 0; i < 6; i++) smoke.add(v1.set(P.x + x * Math.cos(P.yaw), P.y - 2, -P.s + x * Math.sin(P.yaw)), rv(6), 1.1, 1.5, 7, [.8, .8, .82], .55, 1); };
+  const slam = L ? (ship ? 15 : 12.5) * tough : ship ? 17 : 15, hardAt = L ? (ship ? 10 : 7.5) * tough : ship ? 11 : 9, hard = sink > hardAt, fast = P.v - VA();
+  G.shake = Math.min(1, .15 + sink / 18); hiss(.35, 2600, .5, 900); puff(); if (sink > slam) hurt(L ? 55 : 40, 'You hit the ground too hard.'); else if (hard) hurt(L ? 18 : 12, 'You hit the ground too hard.'); if (L && bank > .32) hurt(20, 'The wing hit the ground.'); if (G.dead || !P.gt) return;
+  if (L && !ship && (fast > 15 || hard)) { G.bn = (G.bn || 0) + 1; P.y += .6; P.pitch = .075; P.up = .55; P.safe = Math.max(P.safe, .8); say('Bounced', fast > 15 ? 'Too fast. Let go to slow down' : 'Too steep. Lift the nose sooner', 1.8); return; }
+  P.gnd = true; P.roll = 0; P.yr = 0; P.bolt = 0; G.svc = 0; G.stop = 0; const early = ship && a.d >= 50; P.wire = 0; if (ship) hookWire(a);
+  G.gr = !ship && off > RUN.hw - 3 ? 0 : hard || L && (bank > .32 || er > .2 || G.bn > 1) ? 1 : sink < (L ? (ship ? 6 : 3.4) * tough : 5.2) && off < (ship ? 5 : 7) * (L ? .8 : 1) && er < .12 && (!L || !G.bn && Math.abs(fast) < 9) && (ship ? !early : Math.abs(a.d) < 190) ? 3 : 2; P.pitch = .03; }
+function hookWire(a) { if (Math.abs(a.l) < [15, 12, 9][save.ld] && Math.abs(a.e) < .35 && a.d < 50 && a.d > -HOOK()) { P.wire = 1; tone(140, .7, .25, 60, 'sawtooth'); hiss(.8, 700, .5, 120); G.shake = Math.max(G.shake, .6); } else if (a.d <= -HOOK() && !P.bolt) { P.bolt = 1; G.gr = 0; say('Missed the wires', save.ld ? 'Hold for power and lift the nose' : 'Climb away and try again', 2.4); } }
 const GRADE2 = ['Off the line', 'Rough landing', 'Good landing', 'Perfect landing'];
 function roll2(dt) { // on the wheels: hold to go, let go to brake
   const ship = HOME.ship, go = holding(), A = HELP(), a = approach(), on = padY(P.x, -P.s) !== null, cat = ship && !P.wire && G.svc === 2; if (on) P.safe = Math.max(P.safe, .3);
   if (ship && !P.wire && !G.svc) hookWire(a); if (G.svc === 1) P.v = 0; else if (P.wire) P.v = Math.max(0, P.v - 42 * dt); else if (cat) { if (go && P.v < 1) { hiss(1.2, 1600, .8, 200); tone(90, 1, .3, 220, 'sawtooth'); } if (go || P.v > 1) { P.v += 36 * dt; G.shake = Math.max(G.shake, .25); for (let i = 0; i < 2; i++) smoke.add(v1.set(P.x + R(3, -3), HOME.y + .4, -P.s + R(8)), rv(5), 1, 1.5, 7, WHITE, .5, 1); } }
-  else if (ship) P.v = Math.max(P.v, 78); else if (go) P.v = Math.min(200, P.v + 21 * dt); else P.v = Math.max(0, P.v - (on ? 17 : 32) * dt);
-  if (!cat) { P.yaw += inp.x * .5 * Math.min(1, P.v / 30) * dt; if (on && !ship) { const h = Math.abs(wrap(P.yaw)) < 1.57 ? 0 : Math.PI, l = (P.x - HX) * Math.cos(h); P.yaw += clamp(wrap(h - clamp(l / 90, -.25, .25) - P.yaw), -.3, .3) * (.5 + A) * (1 - Math.abs(inp.x) * .7) * Math.min(1, P.v / 20) * dt; } }
-  P.roll = lerp(P.roll, 0, ease(6, dt)); P.pitch = lerp(P.pitch, P.v > 62 && go && !ship ? .09 : 0, ease(3, dt)); const over = padY(P.x, -P.s) === null && ship;
+  else if (ship) P.v = save.ld ? Math.max(58, P.v + (go ? 22 : -4) * dt) : Math.max(P.v, 78); else if (save.ld) P.v = !on ? Math.max(0, P.v - 24 * dt) : go ? Math.min(200, P.v + (inp.y > .35 && P.v < VR - 14 ? 4 : 11.5) * dt) : Math.max(0, P.v - 11 * dt); else if (go) P.v = Math.min(200, P.v + 21 * dt); else P.v = Math.max(0, P.v - (on ? 17 : 32) * dt);
+  if (save.ld && !ship && !on) { G.gr = 0; G.svc = G.svc === 2 ? 0 : G.svc; if (P.v > 22) { G.shake = Math.max(G.shake, .4); if ((P.rut = (P.rut || 0) - dt) <= 0) { P.rut = .5; P.safe = 0; say('Off the runway', 'Let go and stop', 1.4); hurt(9, 'You ran off the runway.'); if (G.dead || !P.gnd || G.svc === 2) return; } } }
+  if (!cat) { P.yaw += (inp.x * (save.ld ? .34 : .5) * Math.min(1, P.v / 30) - (ship || P.v < 12 ? 0 : gust() * .0062)) * dt; if (on && !ship) { const h = Math.abs(wrap(P.yaw)) < 1.57 ? 0 : Math.PI, l = (P.x - HX) * Math.cos(h); P.yaw += clamp(wrap(h - clamp(l / 90, -.25, .25) - P.yaw), -.3, .3) * (save.ld ? A : .5 + A) * (1 - Math.abs(inp.x) * .7) * Math.min(1, P.v / 20) * dt; } }
+  P.roll = lerp(P.roll, 0, ease(6, dt)); P.pitch = lerp(P.pitch, save.ld ? clamp(inp.y, 0, .5) * .2 * clamp((P.v - 40) / 40, 0, 1) : P.v > 62 && go && !ship ? .09 : 0, ease(3, dt)); const over = padY(P.x, -P.s) === null && ship;
+  if (save.ld) { if (!P.wire && over) { lift(2.3, 12); P.pitch = 0; P.v = Math.max(P.v, 74); return; } if (!ship && on && P.v > VR && inp.y > .2) { lift(1.6, 3); P.pitch = .1; return; } } else
   if (!P.wire && (over || !ship && P.v > 74 && go && (inp.y > .1 || P.v > 92))) { P.gnd = false; P.up = 2.6; P.gt = 0; G.svc = 0; P.pitch = .1; P.v = Math.max(P.v, 82); G.bf = Math.max(G.bf, .6); tone(520, .25, .12, 980, 'triangle'); return; }
-  if (P.v < 1.2 && !go && !G.svc) { P.v = 0; if ((G.stop += dt) > .5) service(); }
+  if (P.v < 1.2 && (!go || save.ld && !on) && !G.svc) { P.v = 0; if ((G.stop += dt) > .5) service(); }
 }
 function service() { // ground crew: full repair, full load
-  G.svc = 1; P.wire = 0; const j = G.jet, g = G.gr | 0; Object.assign(G, { hull: j.hull, sh: j.shield, fl: j.flares, ms: j.msl, bf: 1, bl: 0, lc: 0 }); const cash = [0, 25, 50, 80][g]; G.landed = (G.landed || 0) + (g ? 1 : 0); if (G.phase !== 'drill') { if (cash) earn(cash); G.score += [0, 150, 300, 500][g]; }
+  G.svc = 1; P.wire = 0; const j = G.jet, g = G.gr | 0; breeze(); Object.assign(G, { hull: j.hull, sh: j.shield, fl: j.flares, ms: j.msl, bf: 1, bl: 0, lc: 0 }); const cash = Math.round([0, 25, 50, 80][g] * [1, 1.5, 2][save.ld]); G.landed = (G.landed || 0) + (g ? 1 : 0); if (G.phase !== 'drill') { if (cash) earn(cash); G.score += [0, 150, 300, 500][g]; }
   $('msg').textContent = ''; say(GRADE2[g], G.phase === 'drill' ? 'Repaired and rearmed' : cash ? `Repaired and rearmed. ${cash} salvage` : 'Repaired and rearmed', 2.6); tone(620, .3, .2, 1400, 'triangle'); G.wait = 2;
 }
-function baseStep(dt) { // gear, moving deck, landing lights
-  P.up = Math.max(0, (P.up || 0) - dt); if (HOME.ship && HOME.deck) { HOME.y = 22 + .8 * Math.sin(U.t.value * .55) + .35 * Math.sin(U.t.value * .93); HOME.deck.position.y = HOME.y; HOME.esc.forEach((m, i) => { m.position.y = .5 * Math.sin(U.t.value * .8 + i * 2); m.rotation.z = .02 * Math.sin(U.t.value * .6 + i); }); }
+function apart(dt) { // airliners on crossing routes change height to keep clear of each other
+  const L = G.ln; for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const a = L[i], b = L[j]; if (a.g || b.g || a.hurt || b.hurt) continue; const y = a.p.y - b.p.y; if (Math.abs(y) > 130 || Math.hypot(a.p.x - b.p.x, a.p.z - b.p.z) > 620) continue; const u = y >= 0 ? 1 : -1; for (const [o, k] of [[a, u], [b, -u]]) if (!o.job && (k > 0 ? o.p.y < 1000 : o.p.y > 260)) { const m = k * 17 * dt; o.p.y += m; if (o.alt !== undefined) o.alt += m; } }
+}
+function baseStep(dt) { if (!G.attract) apart(dt); // gear, moving deck, landing lights
+  P.up = Math.max(0, (P.up || 0) - dt); P.set = Math.max(0, (P.set || 0) - dt); if (HOME.ship && HOME.deck) { HOME.y = 22 + (save.ld > 1 ? 1.7 : .8) * Math.sin(U.t.value * .55) + .35 * Math.sin(U.t.value * .93); HOME.deck.position.y = HOME.y; HOME.esc.forEach((m, i) => { m.position.y = .5 * Math.sin(U.t.value * .8 + i * 2); m.rotation.z = .02 * Math.sin(U.t.value * .6 + i); }); }
   P.gear = clamp(P.gear + Math.sign(P.gt - P.gear) * dt * 1.4, 0, 1); if (Math.abs(P.gt - P.gear) < dt * 1.5) P.gear = P.gt; gearM.visible = P.gear > .02; gearM.scale.set(1, Math.max(.05, P.gear), 1); hookM.visible = HOME.ship && P.gear > .5 && !(P.gnd && G.svc);
   if (G.wait > 0 && (G.wait -= dt) <= 0) { if (G.phase === 'home') { G.based = true; G.phase = 'clear'; G.pt = 9; } else if (P.gnd) { park(1); cueTake(3); } }
   if (homeD() < 4200 && !G.attract) { const a = approach(), w = (P.y - HOME.y - GHT) / Math.max(60, a.d), rx = Math.cos(a.h), rz = Math.sin(a.h); for (let i = 0; i < 4; i++) { const o = -(HOME.ship ? 20 : 34) - i * 3.4, up = w > GLIDE + (i - 1.5) * .012; v1.set(a.x + rx * o, HOME.y + .8, a.z + rz * o); glow.add(v1, v2.set(0, 0, 0), .03, clamp(a.d / 260, 1.4, 6), 1, up ? [1, 1, 1] : [1, .1, .08], .9); } } // white means high, red means low
 }
 const cueTake = t => say('', touch ? 'Hold the screen to take off' : 'Hold B to take off', t);
 function cue() { // one line of advice, or nothing
-  if (!world || G.dead || G.phase === 'clear' || G.phase === 'failed') return ''; if (P.gnd) return G.svc === 2 && P.v < 2 ? (touch ? 'Hold the screen to take off' : 'Hold B to take off') : P.v > 2 && !G.svc && !P.wire && !HOME.ship && !holding() ? 'Braking' : '';
-  if (P.gt) { const a = approach(), y = P.y - HOME.y - GHT; if (!a.ok) return 'Turn toward the runway marker'; if (a.d < 60) return y > 25 ? 'Too far along. Hold to go around' : 'Lift the nose gently'; const h = y - a.d * GLIDE, k = a.l + Math.sin(-a.e) * a.d * .25; return Math.abs(k) > 14 + a.d * .04 ? (k > 0 ? 'Go left' : 'Go right') : h > 12 + a.d * .025 ? 'Too high' : h < -8 - a.d * .018 ? 'Too low' : 'On course'; }
+  if (!world || G.dead || G.phase === 'clear' || G.phase === 'failed') return ''; if (save.ld) { if (P.gnd && P.v > 2 && G.svc !== 1 && !P.wire) { if (HOME.ship) return G.svc === 2 ? 'Lift the nose' : ''; if (!holding()) return 'Braking'; return P.v > VR ? 'Lift the nose now' : P.v > VR - 14 ? 'Get ready' : inp.y > .35 ? 'Too early. Nose down' : 'Steer straight'; } if (P.set > 0 && !P.gnd) return inp.y > .25 ? '' : 'Lift the nose'; if (P.gt && !P.gnd) { const v = P.v - VA(), d = approach().d; if (v < -8) return 'Too slow. Hold for power'; if (v > 14 && d < 1000) return 'Too fast. Let go'; } }
+  if (P.gnd) return G.svc === 2 && P.v < 2 ? (touch ? 'Hold the screen to take off' : 'Hold B to take off') : P.v > 2 && !G.svc && !P.wire && !HOME.ship && !holding() ? 'Braking' : '';
+  if (P.gt) { const a = approach(), y = P.y - HOME.y - GHT; if (!a.ok) return 'Turn toward the runway marker'; if (a.d < 60) return y > 25 ? save.ld ? 'Too far along. Tap Go around' : 'Too far along. Hold to go around' : 'Lift the nose gently'; const h = y - a.d * GLIDE, k = a.l + Math.sin(-a.e) * a.d * .25; return Math.abs(k) > 14 + a.d * .04 ? (k > 0 ? 'Go left' : 'Go right') : h > 12 + a.d * .025 ? 'Too high' : h < -8 - a.d * .018 ? 'Too low' : 'On course'; }
   return G.phase === 'home' || G.phase === 'drill' ? homeD() < 3200 ? 'Tap Land when you are ready' : 'Fly back to base' : '';
 }
 // airliners use the same runway: land, taxi back, take off again
@@ -1040,9 +1054,9 @@ function tower(dt) { // sends the next airliner in
 /* ---------- landing practice: no enemies, no score ---------- */
 function drill(ship) {
   clear(); G.round = 0; begin(1); const p = G.plan = { type: 'drill', foe: 'MiG-29', air: 1, jets: 0, bombers: 0, boss: false, sam: false, reg: ship ? 3 : 0, sky: ship ? 9 : 0, lap: 0, need: 0 };
-  Object.assign(G, { phase: 'drill', drill: ship ? 2 : 1, pt: 0, city: 100, medals: null, landed: 0, ln: [], lnN: 0, lw: '', fl: G.jet.flares, ms: G.jet.msl, sh: G.jet.shield }); time = p.sky; setWorld(1, p.reg); setWeather(); light(1); bakeSky(); start2(); populate(); say(ship ? 'Carrier landing' : 'Runway landing', 'Fly through the boxes', 4); show('play');
+  Object.assign(G, { phase: 'drill', drill: ship ? 2 : 1, pt: 0, city: 100, medals: null, landed: 0, ln: [], lnN: 0, lw: '', fl: G.jet.flares, ms: G.jet.msl, sh: G.jet.shield }); time = p.sky; setWorld(1, p.reg); setWeather(); light(1); bakeSky(); start2(); populate(); say(ship ? 'Carrier landing' : 'Runway landing', save.ld ? 'Hold for power, let go to slow' : 'Fly through the boxes', 4); show('play');
 }
-function start2() { const a = approach(HX, HZ + 2500, 0), d = 2300; Object.assign(P, { x: a.x - Math.sin(a.h) * d, s: -(a.z + Math.cos(a.h) * d), y: HOME.y + 150, yaw: a.h, pitch: 0, roll: 0, yr: 0, v: 130, push: 0, safe: 1, gnd: false, gear: 0, gt: 0, up: 0, wire: 0 }); camYaw = P.yaw; camP = 0; G.svc = 0; }
+function start2() { const a = approach(HX, HZ + 2500, 0), d = 2300; Object.assign(P, { x: a.x - Math.sin(a.h) * d, s: -(a.z + Math.cos(a.h) * d), y: HOME.y + 150, yaw: a.h, pitch: 0, roll: 0, yr: 0, v: 130, push: 0, safe: 1, gnd: false, gear: 0, gt: 0, up: 0, wire: 0, set: 0 }); camYaw = P.yaw; camP = 0; G.svc = 0; breeze(); }
 
 /* ---------- a flight ---------- */
 function clear() { Object.assign(P, { gnd: false, gear: 0, gt: 0, wire: 0, up: 0 }); gearM.visible = hookM.visible = false; G.wait = 0; for (const f of foes) free(f.k, f.m); for (const r of rockets) free('rk', r.m); foes = []; rockets = []; shots = []; flares = []; orbs = []; for (const b of [...mine2, bossBeam]) b.off(); bubble.material.opacity = 0; ally.visible = false; for (const m of gateMesh) m.visible = false; G.ally = null; G.gates = []; for (const a of G.ln || []) free('air', a.m); G.ln = []; }
@@ -1068,15 +1082,15 @@ function step(dt) {
   U.t.value += dt; const auto = G.attract;
   if (auto) { const a = Math.atan(slope(P.s + 60)); inp.x = clamp(((C(P.s + 90) - P.x) / 90 - Math.tan(P.yaw)) * 1.5, -.8, .8); inp.y = clamp((88 + 22 * Math.sin(P.s / 400) - P.y) / 40, -.6, .6); P.yaw += (a - P.yaw) * ease(1, dt); } else steer(dt);
   /* flight */
-  const j = G.jet || JETS[save.jet]; const want = G.on && !G.dead && !G.paused && pressing(); if (!want) G.bl = 0; if (want && P.gt && !P.gnd && P.gear > .9) gear(0); const ab = want && !P.gnd && !G.bl && G.bf > 0; // afterburner: six seconds, then nine to refill
+  const j = G.jet || JETS[save.jet]; const want = G.on && !G.dead && !G.paused && pressing(); if (!want) G.bl = 0; if (want && P.gt && !P.gnd && P.gear > .9 && !save.ld) gear(0); const ab = want && !P.gnd && !power() && !G.bl && G.bf > 0; // afterburner: six seconds, then nine to refill
   if (ab !== !!G.ab) { G.ab = ab; if (ab) { hiss(.9, 900, .5, 2600); if (!calm) G.shake = Math.max(G.shake || 0, .35); } }
-  if (ab) { G.bf = Math.max(0, G.bf - dt / 6); G.bw = .7; if (!G.bf) G.bl = 1; } else if (G.on && (G.bw = (G.bw || 0) - dt) <= 0) G.bf = Math.min(1, G.bf + dt / 9); G.bk = lerp(G.bk || 0, ab || P.gnd && G.svc !== 1 && !P.wire && holding() ? 1 : 0, ease(ab ? 3.4 : 2.2, dt));
-  G.cr = (auto ? 120 : Math.min(205, 146 + Math.min(9, G.round || 1) * 6)) * j.speed; if (!P.gnd) P.v = lerp(P.v, P.gt && !auto ? VA() : G.cr * (1 + .42 * (G.on ? G.boost || 0 : 0) + (ab ? .8 : 0)), ease(ab ? 1.9 : G.boost > .2 ? 1.6 : G.bk > .1 ? 1.1 : .6, dt)); if (G.boost) G.boost = Math.max(0, G.boost - dt * .45);
+  if (ab) { G.bf = Math.max(0, G.bf - dt / 6); G.bw = .7; if (!G.bf) G.bl = 1; } else if (G.on && (G.bw = (G.bw || 0) - dt) <= 0) G.bf = Math.min(1, G.bf + dt / 9); G.bk = lerp(G.bk || 0, ab || P.gnd && G.svc !== 1 && !P.wire && holding() ? 1 : power() && want ? .7 : 0, ease(ab ? 3.4 : 2.2, dt));
+  G.cr = (auto ? 120 : Math.min(205, 146 + Math.min(9, G.round || 1) * 6)) * j.speed; if (power() && !auto) P.v = clamp(P.v + (want ? 12 : -3 - Math.max(0, P.v - 55) * .09) * dt, 48, 210); else if (!P.gnd) P.v = lerp(P.v, P.gt && !auto ? VA() : G.cr * (1 + .42 * (G.on ? G.boost || 0 : 0) + (ab ? .8 : 0)), ease(ab ? 1.9 : G.boost > .2 ? 1.6 : G.bk > .1 ? 1.1 : .6, dt)); if (G.boost) G.boost = Math.max(0, G.boost - dt * .45);
   if (G.dead) { G.dead += dt; P.roll += dt * 5; P.pitch = lerp(P.pitch, -.5, ease(1, dt)); P.v = lerp(P.v, 40, ease(1.4, dt)); body.visible = G.dead < .15; if (G.dead > 2.1) { finish(); return; } }
   else if (P.gnd) roll2(dt);
   else if (world) { // free flight: tilt sets how fast the nose swings round, so you can turn all the way about
-    let want = inp.x * 1.08 * j.turn * kt * (P.gt ? .62 : 1), pt = inp.y * .85; if (P.up > 0) pt = Math.max(pt, .15); if (P.gt) { // wheels down: gentler controls, and some help holding the line
-      const a = approach(), A = HELP(); pt = inp.y * .45; if (a.ok && a.d > (HOME.ship ? -40 : -700)) { const des = a.h - clamp(a.l / (220 + Math.max(0, a.d) * .3), -.45, .45), y = P.y - HOME.y - GHT; let q = clamp(-GLIDE + (Math.max(0, a.d) * GLIDE - y) / 170, -.22, .14); if (y < 6 && !HOME.ship) q = Math.max(q, -.045); want += clamp(wrap(des - P.yaw) * 1.7, -.5, .5) * A * (1 - Math.abs(inp.x) * .75); pt += q * A * (1 - Math.abs(inp.y) * .8); if (y < 9) pt = Math.max(pt, -.1); } }
+    let want = inp.x * 1.08 * j.turn * kt * (P.gt ? .62 : 1), pt = inp.y * .85; if (P.up > 0 && !save.ld) pt = Math.max(pt, .15); if (P.gt) { // wheels down: gentler controls, and some help holding the line
+      const a = approach(), A = HELP(); pt = inp.y * .45; if (a.ok && a.d > (HOME.ship ? -40 : -700)) { const des = a.h - clamp(a.l / (220 + Math.max(0, a.d) * .3), -.45, .45), y = P.y - HOME.y - GHT; let q = clamp(-GLIDE + (Math.max(0, a.d) * GLIDE - y) / 170, -.22, .14); if (y < 6 && !HOME.ship) q = Math.max(q, -.045); want += clamp(wrap(des - P.yaw) * 1.7, -.5, .5) * A * (1 - Math.abs(inp.x) * .75); pt += q * A * (1 - Math.abs(inp.y) * .8); if (y < 9 && !save.ld) pt = Math.max(pt, -.1); } if (save.ld && P.v < VA() * .76) { pt = Math.min(pt, -.22); G.shake = Math.max(G.shake, .3); } }
     const l = Math.hypot(P.x, P.s); if (l > EDGE + 120) want = clamp(wrap(Math.atan2(-P.x, -P.s) - P.yaw) * 2, -1.6, 1.6);
     P.yr = lerp(P.yr, want, ease(4.2 * kt, dt)); P.yaw += P.yr * dt; P.pitch = lerp(P.pitch, pt, ease(2.8 * j.turn * kt, dt)); P.roll = lerp(P.roll, -P.yr * 1.15, ease(6, dt));
   } else {
@@ -1085,13 +1099,13 @@ function step(dt) {
     P.roll = lerp(P.roll, -inp.x * 1.15 - (P.yaw - camYaw) * .5, ease(5, dt));
   }
   const cp = Math.cos(P.pitch); fwd.set(Math.sin(P.yaw) * cp, Math.sin(P.pitch), -Math.cos(P.yaw) * cp); P.vx = fwd.x * P.v + P.push; P.vy = fwd.y * P.v; P.vs = -fwd.z * P.v; P.push *= Math.max(0, 1 - 3 * dt);
-  const top = world ? TOP : 700; if (P.y > top - 15) P.vy = Math.min(P.vy, (top - P.y) * 2); if (P.gnd) P.vy = 0; P.x += P.vx * dt; P.y += P.vy * dt; const ps = P.s; P.s += P.vs * dt; P.safe -= dt;
+  const top = world ? TOP : 700; if (P.y > top - 15) P.vy = Math.min(P.vy, (top - P.y) * 2); if (P.gnd) P.vy = 0; else if (world && save.ld && G.on && !G.dead) { if (P.set > 0) P.vy -= P.sk; if (P.gt) { P.vy -= clamp((VA() - P.v) * .42, -5, 16); const h = HOME.ship ? ANG : 0, g = gust() * P.gear; P.x += Math.cos(h) * g * dt; P.s -= Math.sin(h) * g * dt; } } P.x += P.vx * dt; P.y += P.vy * dt; const ps = P.s; P.s += P.vs * dt; P.safe -= dt;
   if (G.on) { G.rollCd -= dt; if (G.roll > 0 && !G.dead) { G.roll = Math.max(0, G.roll - dt); const v = 95 * Math.sin(Math.PI * (1 - G.roll / ROLL)) * G.rdir; P.x += Math.cos(P.yaw) * v * dt; P.s -= Math.sin(P.yaw) * v * dt; } gateStep(ps); } weather(dt); if (!P.gnd) airborne(dt); if (world) baseStep(dt); if (!G.dead) G.dist = (G.dist || 0) + P.v * dt;
   /* scenery contact */
-  if (P.gnd) P.y = floorY(P.x, P.s, P.y) + GHT; else if (world && !G.dead && P.up <= 0 && P.gear > .8) { const d = padY(P.x, -P.s); if (d !== null && P.y <= d + 2.75 && P.y > d - 5) { touch1(); P.y = d + GHT; } }
+  if (P.gnd) { if (!HOME.ship || padY(P.x, -P.s) !== null) P.y = floorY(P.x, P.s, P.y) + GHT; } else if (world && !G.dead && P.up <= 0 && P.gear > .8) { const d = padY(P.x, -P.s); if (d !== null && P.y <= d + 2.75 && P.y > d - 5 && (!save.ld || P.vy < 1.5 && P.y > d + .6 || P.y > d + 1.6)) { touch1(); P.y = d + GHT; } }
   const gnd = P.gnd ? -99 : floorY(P.x, P.s, P.y); let side = Math.sign(P.x - C(P.s)) || 1;
   if (P.y < gnd + 2.6) {
-    const wall = !world && Math.abs(P.x - C(P.s)) > W(P.s) * .92; if (P.safe <= 0 && !auto && !G.dead) { hurt(wall ? 24 : 12, wall ? 'You hit the valley wall.' : gnd ? 'You hit the ground.' : 'You hit the river.'); P.safe = .9; for (let i = 0; i < 14; i++) { rv(26); v3.y = Math.abs(v3.y) + 10; v3.z -= P.vs * .5; smoke.add(v1.set(P.x, gnd + 1, -P.s), v3, 1, 4, 18, gnd ? [.75, .55, .45] : WHITE, .7, 1); } }
+    const wall = !world && Math.abs(P.x - C(P.s)) > W(P.s) * .92; if (P.safe <= 0 && !auto && !G.dead) { hurt(wall ? 24 : world && save.ld && (P.gt || P.set > 0) ? 45 : 12, wall ? 'You hit the valley wall.' : gnd ? 'You hit the ground.' : world ? 'You hit the water.' : 'You hit the river.'); P.safe = .9; for (let i = 0; i < 14; i++) { rv(26); v3.y = Math.abs(v3.y) + 10; v3.z -= P.vs * .5; smoke.add(v1.set(P.x, gnd + 1, -P.s), v3, 1, 4, 18, gnd ? [.75, .55, .45] : WHITE, .7, 1); } }
     if (wall) { P.push = -side * 75; for (let i = 0; i < 24 && H(P.x, P.s) > P.y - 3; i++) P.x -= side * 2; P.yaw -= side * .12; } P.y = Math.max(P.y, floorY(P.x, P.s, P.y) + 2.8); P.pitch = Math.max(P.pitch, world ? .4 : .16);
   }
   if (world && !G.dead) {
@@ -1314,9 +1328,9 @@ function map() { // heading-up radar
   hc.fillStyle = '#fff3e4'; hc.beginPath(); hc.moveTo(x0, y0 - 6); hc.lineTo(x0 + 4, y0 + 5); hc.lineTo(x0 - 4, y0 + 5); hc.fill(); hc.restore();
 }
 function baseHud(m) { // the way in: boxes down the glide path, a marker, and one line of advice
-  const t = msgT > 0 ? '' : cue(), need = G.phase === 'home' || P.gt || G.phase === 'drill' && !P.gnd || G.hull < G.jet.hull * .4; if (t) { hc.save(); hc.translate(vw / 2, vh * (vw < vh ? .3 : .3)); hc.scale(1.35, 1.35); word(t, 0, 0, t === 'On course' ? '#7ff5e8' : '#fff3e4'); hc.restore(); } if (!need || P.gnd || G.phase === 'clear' || G.phase === 'failed') return;
+  const t = msgT > 0 ? '' : cue(), need = G.phase === 'home' || P.gt || G.phase === 'drill' && !P.gnd || G.hull < G.jet.hull * .4; if (t) { hc.save(); hc.translate(vw / 2, vh * (vw < vh ? .3 : .3)); hc.scale(1.35, 1.35); word(t, 0, 0, t === 'On course' ? '#7ff5e8' : '#fff3e4'); hc.restore(); } if (save.ld && !G.dead && G.phase !== 'clear' && G.phase !== 'failed') { const big = (t, c) => { hc.save(); hc.translate(vw / 2, vh * .3 + 24); hc.scale(1.12, 1.12); word(t, 0, 0, c); hc.restore(); }, wd = Math.round(Math.abs(G.wn) * 1.94), ws = `Wind ${G.wn > 0 ? '→' : '←'} ${wd}`; if (power()) { const d = P.v - VA(), g = Math.abs(d) < 9; if (msgT <= 0) big(`${Math.round(P.v * 3.2)} kt, aim for ${Math.round(VA() * 3.2)}   ${ws}`, g ? '#7ff5e8' : '#ffe2a8'); } else if (P.gnd && !HOME.ship && G.svc !== 1 && msgT <= 0) big(P.v > 2 ? `${Math.round(P.v * 3.2)} kt, lift off at ${Math.round(VR * 3.2)}   ${ws}` : ws, P.v > VR ? '#7ff5e8' : '#fff3e4'); } if (!need || P.gnd || G.phase === 'clear' || G.phase === 'failed') return;
   const a = approach(), sn = Math.sin(a.h), cs = Math.cos(a.h), at = (d, x, y, o) => o.set(a.x - sn * d + cs * x, HOME.y + GHT + Math.max(0, d) * GLIDE + y, a.z + cs * d + sn * x), lined = a.ok && a.d > 0;
-  if (lined || a.d > 0 && Math.abs(a.l) < 1200) for (const d of [120, 330, 600, 920, 1290, 1710, 2180]) { if (d > a.d - 20 && lined) continue; const k = 15 + d * .012, q = [[-1, -.62], [1, -.62], [1, .62], [-1, .62]].map(c => proj(at(d, c[0] * k, c[1] * k + (d < 200 ? 4 : 0), v1))); if (q.some(c => c.back)) continue; hc.globalAlpha = clamp(1.15 - d / 3000, .35, 1); ink(P.gt ? '#7ff5e8' : '#fff3e4', 2, () => { q.forEach((c, i) => i ? hc.lineTo(c.x, c.y) : hc.moveTo(c.x, c.y)); hc.closePath(); }); hc.globalAlpha = 1; }
+  if (lined || a.d > 0 && Math.abs(a.l) < 1200) for (const d of [120, 330, 600, 920, 1290, 1710, 2180]) { if (d > a.d - 20 && lined || save.ld > 1 && d < 900) continue; const k = 15 + d * .012, q = [[-1, -.62], [1, -.62], [1, .62], [-1, .62]].map(c => proj(at(d, c[0] * k, c[1] * k + (d < 200 ? 4 : 0), v1))); if (q.some(c => c.back)) continue; hc.globalAlpha = clamp(1.15 - d / 3000, .35, 1); ink(P.gt ? '#7ff5e8' : '#fff3e4', 2, () => { q.forEach((c, i) => i ? hc.lineTo(c.x, c.y) : hc.moveTo(c.x, c.y)); hc.closePath(); }); hc.globalAlpha = 1; }
   at(lined ? 0 : 1710, 0, 0, v1); const d = v1.distanceTo(pos), p = proj(v1), s = `Base ${d > 1000 ? (d / 1000).toFixed(1) + ' km' : Math.round(d) + ' m'}`; if (p.off) { const q = p.back ? Math.PI / 2 - clamp(p.cx / 200, -1.2, 1.2) : p.a, x = vw / 2 + Math.cos(q) * m * .3, y = vh / 2 + Math.sin(q) * m * .28; arrow(x, y, q, '#7ff5e8', 1); word(s, x, y - 20, '#fff3e4'); } else if (d > 260) word(s, p.x, p.y - 20, '#fff3e4');
 }
 let shown = {};
@@ -1379,7 +1393,7 @@ const fly = async go => {
   }
   note(''); busy = false; go();
 };
-$('fly').onclick = () => fly(begin0); $('sch').onclick = () => { audio(); $('schn').hidden = true; show('school'); }; $('schx').onclick = () => menu();
+$('fly').onclick = () => fly(begin0); $('sch').onclick = () => { audio(); $('schn').hidden = true; steps(); show('school'); }; $('schx').onclick = () => menu();
 for (const [id, sh] of [['d1', 0], ['d2', 1]]) $(id).onclick = () => { const was = $('note').textContent; note(''); fly(() => drill(sh)).then(() => { const t = $('note').textContent; $('schn').hidden = !t; $('schn').textContent = t.replace('Tap Fly once more', 'Tap it once more'); if (!t) note(was && ''); }); };
 hold($('land'), () => { if (canLand()) gear(P.gt ? 0 : 1); }); $('skip').onclick = () => { if (G.phase === 'home') { G.skip = true; G.phase = 'clear'; G.pt = 9; } };
 const cyc = d => { save.jet = (save.jet + d + JETS.length) % JETS.length; store(); menu(); }; $('jp').onclick = () => cyc(-1); $('jx').onclick = () => cyc(1);
@@ -1395,7 +1409,7 @@ $('cards').onclick = e => { const c = e.target.closest('.card'); if (c) { audio(
 $('next').onclick = () => { audio(); if (shopFrom !== 'menu') nextRound(); else menu(); };
 $('shopquit').onclick = () => { G.paused = false; G.why = ''; finish(); }; $('ups').onclick = $('ups2').onclick = () => { audio(); openShop(); };
 let fromMenu = false;
-function sheet(m) { fromMenu = m; $('gfxn').textContent = status(); for (const k in FXN) $('fx-' + k).checked = !!save.fx[k]; idle = []; $('fpsn').textContent = 'Checking what your phone allows'; $('sheett').textContent = m ? 'Settings' : 'Paused'; $('resume').textContent = m ? 'Done' : 'Resume'; $('quit').hidden = m; $('level').hidden = !gy.live; const st = $('start'); st.innerHTML = Array.from({ length: Math.ceil(save.reach / 5) }, (_, i) => `<option value="${i * 5 + 1}">Round ${i * 5 + 1}</option>`).join(''); $('startl').hidden = !m || save.reach < 6; st.value = save.start; for (const k of ['mode', 'diff', 'sens', 'inv', 'snd', 'tk']) $(k).value = save[k]; if (eng) eng.gain.value = 0; show('sheet'); }
+function sheet(m) { fromMenu = m; $('gfxn').textContent = status(); for (const k in FXN) $('fx-' + k).checked = !!save.fx[k]; idle = []; $('fpsn').textContent = 'Checking what your phone allows'; $('sheett').textContent = m ? 'Settings' : 'Paused'; $('resume').textContent = m ? 'Done' : 'Resume'; $('quit').hidden = m; $('level').hidden = !gy.live; const st = $('start'); st.innerHTML = Array.from({ length: Math.ceil(save.reach / 5) }, (_, i) => `<option value="${i * 5 + 1}">Round ${i * 5 + 1}</option>`).join(''); $('startl').hidden = !m || save.reach < 6; st.value = save.start; for (const k of ['mode', 'diff', 'sens', 'inv', 'snd', 'tk', 'ld']) $(k).value = save[k]; if (eng) eng.gain.value = 0; show('sheet'); }
 const pauseIt = () => { if (G.on && !G.paused && !G.dead) { G.paused = true; inp.fire = false; inp.drag = null; inp.held.clear(); sheet(false); } };
 $('opts').onclick = () => sheet(true); $('pause').onclick = pauseIt; $('level').onclick = () => { pickAngle(); level(); $('level').textContent = 'Level set'; setTimeout(() => $('level').textContent = 'Set current tilt as level', 1200); };
 $('resume').onclick = async () => { audio(); if (fromMenu) return menu(); if (touch && save.mode !== 'drag' && !gy.live) await askTilt(); if (gy.live) { pickAngle(); level(); } G.paused = false; inp.mouse = null; P.safe = 1.5; show('play'); };
@@ -1404,7 +1418,9 @@ $('fps').value = save.fps; $('gfx').value = save.gfx; $('gfx').oninput = e => { 
 $('fxs').innerHTML = Object.entries(FXN).map(([k, n]) => `<label><input type="checkbox" id="fx-${k}"><span>${n}</span></label>`).join('');
 $('fxs').onchange = e => { save.fx[e.target.id.slice(3)] = e.target.checked ? 1 : 0; store(); applyFx(); bakeSky(); $('gfxn').textContent = status(); }; $('fpsv').hidden = !save.fps; $('fps').oninput = e => { save.fps = +e.target.value; $('fpsv').hidden = !save.fps; store(); };
 $('start').oninput = e => { save.start = +e.target.value; store(); };
-for (const k of ['mode', 'diff', 'sens', 'inv', 'snd', 'tk']) $(k).oninput = e => { save[k] = k === 'mode' ? e.target.value : +e.target.value; store(); if (k === 'mode') { skipTilt = false; note(''); } if (k === 'snd' && master) master.gain.value = save.snd ? .5 : 0; };
+$('ld2').oninput = e => { save.ld = +e.target.value; $('ld').value = save.ld; store(); steps(); };
+const steps = () => { $('ld2').value = save.ld; for (const e of document.querySelectorAll('[data-e]')) e.hidden = (e.dataset.e === '1') !== !save.ld; };
+for (const k of ['mode', 'diff', 'sens', 'inv', 'snd', 'tk', 'ld']) $(k).oninput = e => { save[k] = k === 'mode' ? e.target.value : +e.target.value; store(); if (k === 'mode') { skipTilt = false; note(''); } if (k === 'snd' && master) master.gain.value = save.snd ? .5 : 0; };
 
 /* ---------- touches, mouse, keys ---------- */
 function hold(el, dn, up) { el.addEventListener('pointerdown', e => { e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch (x) {} el.classList.add('on'); dn(); }); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(n, () => { el.classList.remove('on'); up && up(); }); };
@@ -1520,7 +1536,7 @@ function loop(t) {
   if (frames >= 60) { const ms = slow / frames; if (save.fps) $('fpsv').textContent = Math.round(1000 / ms) + ' fps' + (capped() && ms > 27 ? ', phone limit' : ''); if (G.on) tune(ms); frames = slow = 0; }
   step(dt); if (G.on) panel(dt); draw();
 }
-self.jet = { approach, ap, HOME, padY, floorY, park, gear, drill, cue, canLand, holding, DECK, RUN, GHT, service, start2, JETS, FOES, addLiner, nearLiner, linerGeos, bearGeo, bossGeo, make, T, G, P, inp, gy, save, step, draw, panel, spawn, begin, setWorld, arenaH, towers, arings, inTower, U, get world() { return world; }, clear, populate, pressing, EDGE, CITY, TOP, get flares() { return flares; }, dropFlares, salvo, laser, LASER, roll, slowmo, charge, par, brief, probe, tune, get cap() { return cap; }, set cap(v) { cap = v; }, get res() { return res; }, info: gl.info, scene, size,  goal, endRound, setRegion, setWeather, REGIONS, get RG() { return RG; }, get wx() { return wx; }, kill, plan, startRound, buy, build, left, hurt, get orbs() { return orbs; }, get shots() { return shots; }, C, H, W, chunks, steer, level, read, get rockets() { return rockets; }, get foes() { return foes; }, time: n => { time = n; light(1); bakeSky(); }, get lv() { return lv; }, cam, gl, setLevel, post, applyFx, status, U2: () => ({ refl: U.fP.value, sh: U.fS.value }), paint };
+self.jet = { breeze, gust, VR, VA, steps, approach, ap, HOME, padY, floorY, park, gear, drill, cue, canLand, holding, DECK, RUN, GHT, service, start2, JETS, FOES, addLiner, nearLiner, linerGeos, bearGeo, bossGeo, make, T, G, P, inp, gy, save, step, draw, panel, spawn, begin, setWorld, arenaH, towers, arings, inTower, U, get world() { return world; }, clear, populate, pressing, EDGE, CITY, TOP, get flares() { return flares; }, dropFlares, salvo, laser, LASER, roll, slowmo, charge, par, brief, probe, tune, get cap() { return cap; }, set cap(v) { cap = v; }, get res() { return res; }, info: gl.info, scene, size,  goal, endRound, setRegion, setWeather, REGIONS, get RG() { return RG; }, get wx() { return wx; }, kill, plan, startRound, buy, build, left, hurt, get orbs() { return orbs; }, get shots() { return shots; }, C, H, W, chunks, steer, level, read, get rockets() { return rockets; }, get foes() { return foes; }, time: n => { time = n; light(1); bakeSky(); }, get lv() { return lv; }, cam, gl, setLevel, post, applyFx, status, U2: () => ({ refl: U.fP.value, sh: U.fS.value }), paint };
 
 /* ---------- boot, keeping a flight across a page update ---------- */
 const KEEP = ['hull', 'fl', 'score', 'kills', 'decoy', 'rings', 'cash'];
